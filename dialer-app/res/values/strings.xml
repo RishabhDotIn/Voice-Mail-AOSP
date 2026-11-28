@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone</string>
+    <string name="tab_recents">Recents</string>
+    <string name="tab_contacts">Contacts</string>
+    <string name="tab_dialer">Keypad</string>
+    <string name="tab_voicemails">Voicemail</string>
+    <string name="tab_setup">Settings</string>
+    <string name="btn_answer">Answer</string>
+    <string name="btn_take_message">Live Voicemail</string>
+    <string name="btn_decline">Decline</string>
+    <string name="btn_join_call">Join Call</string>
+    <string name="btn_end_call">End</string>
+    <string name="btn_mute">Mute</string>
+    <string name="btn_speaker">Speaker</string>
+    <string name="btn_keypad">Keypad</string>
+    <string name="btn_hold">Hold</string>
+</resources>

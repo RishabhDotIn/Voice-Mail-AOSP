@@ -1,0 +1,8 @@
+# Local build outputs and signing keys
+dialer-app/build/
+dialer-app/*.keystore
+backups/
+build-probe/
+*.log
+*.part
+*.tmp

@@ -1,0 +1,17 @@
+Phone — On-Device Live Voicemail & Custom Dialer
+Created by Rishabh (RishabhDotIn)
+Original Repository: https://github.com/RishabhDotIn/Voice-Mail-AOSP
+Telegram: https://t.me/tgekaiva
+
+ATTRIBUTION NOTICE FOR CUSTOM ROMs & FORKS
+==========================================
+If you integrate this dialer, the Live Voicemail PAL uplink injector
+(native-pal/pal_greeting.c), or DownlinkProbe capture pipeline into any
+Custom ROM, Android distribution, Magisk module, or fork:
+
+1. You MUST credit the original author (Rishabh / RishabhDotIn).
+2. You MUST mention and link the upstream repository:
+   https://github.com/RishabhDotIn/Voice-Mail-AOSP
+   in your ROM source manifest / device tree, release notes / changelog,
+   and/or credits section.
+3. Preserve the LICENSE and this NOTICE file in all redistributions.
