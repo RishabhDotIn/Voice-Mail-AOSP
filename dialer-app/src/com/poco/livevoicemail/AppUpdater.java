@@ -3,6 +3,9 @@ package com.poco.livevoicemail;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,7 +15,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.SocketException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -46,7 +51,24 @@ public final class AppUpdater {
     }
 
     public interface CheckCallback {
-        void onResult(ReleaseInfo release, String errorMessage);
+        void onResult(ReleaseInfo release, String errorMessage, boolean networkBlocked);
+    }
+
+    public static boolean hasUsableNetworkForApp(Context context) {
+        try {
+            ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
+            if (cm == null) {
+                return true;
+            }
+            Network active = cm.getActiveNetwork();
+            if (active == null) {
+                return false;
+            }
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception ignored) {
+            return true;
+        }
     }
 
     public interface DownloadCallback {
@@ -74,52 +96,61 @@ public final class AppUpdater {
         LiveVoicemailApp.ioExecutor().execute(() -> {
             ReleaseInfo info = null;
             String err = null;
+            boolean networkBlocked = false;
             HttpURLConnection conn = null;
             try {
-                String currentVer = getCurrentVersionName(appCtx);
-                URL url = new URL(LATEST_RELEASE_API);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setRequestMethod("GET");
-                conn.setConnectTimeout(12000);
-                conn.setReadTimeout(12000);
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                conn.setRequestProperty("User-Agent", "PhoneLiveVoicemail/" + currentVer);
-
-                int code = conn.getResponseCode();
-                if (code == 404) {
-                    err = "No GitHub releases published yet.";
-                } else if (code < 200 || code >= 300) {
-                    err = "GitHub returned HTTP " + code;
+                if (!hasUsableNetworkForApp(appCtx)) {
+                    networkBlocked = true;
+                    err = "No internet access available for Phone.";
                 } else {
-                    String jsonText = readStream(conn.getInputStream());
-                    JSONObject obj = new JSONObject(jsonText);
-                    String tag = obj.optString("tag_name", "").trim();
-                    String title = obj.optString("name", tag).trim();
-                    String body = obj.optString("body", "").trim();
-                    String htmlUrl = obj.optString("html_url", REPO_URL + "/releases");
+                    String currentVer = getCurrentVersionName(appCtx);
+                    URL url = new URL(LATEST_RELEASE_API);
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(12000);
+                    conn.setReadTimeout(12000);
+                    conn.setRequestProperty("Accept", "application/vnd.github+json");
+                    conn.setRequestProperty("User-Agent", "PhoneLiveVoicemail/" + currentVer);
 
-                    String assetName = "";
-                    String downloadUrl = "";
-                    long assetSize = 0L;
-                    JSONArray assets = obj.optJSONArray("assets");
-                    if (assets != null) {
-                        for (int i = 0; i < assets.length(); i++) {
-                            JSONObject a = assets.optJSONObject(i);
-                            if (a == null) {
-                                continue;
-                            }
-                            String n = a.optString("name", "");
-                            if (n.toLowerCase(java.util.Locale.US).endsWith(".apk")) {
-                                assetName = n;
-                                downloadUrl = a.optString("browser_download_url", "");
-                                assetSize = a.optLong("size", 0L);
-                                break;
+                    int code = conn.getResponseCode();
+                    if (code == 404) {
+                        err = "No GitHub releases published yet.";
+                    } else if (code < 200 || code >= 300) {
+                        err = "GitHub returned HTTP " + code;
+                    } else {
+                        String jsonText = readStream(conn.getInputStream());
+                        JSONObject obj = new JSONObject(jsonText);
+                        String tag = obj.optString("tag_name", "").trim();
+                        String title = obj.optString("name", tag).trim();
+                        String body = obj.optString("body", "").trim();
+                        String htmlUrl = obj.optString("html_url", REPO_URL + "/releases");
+
+                        String assetName = "";
+                        String downloadUrl = "";
+                        long assetSize = 0L;
+                        JSONArray assets = obj.optJSONArray("assets");
+                        if (assets != null) {
+                            for (int i = 0; i < assets.length(); i++) {
+                                JSONObject a = assets.optJSONObject(i);
+                                if (a == null) {
+                                    continue;
+                                }
+                                String n = a.optString("name", "");
+                                if (n.toLowerCase(java.util.Locale.US).endsWith(".apk")) {
+                                    assetName = n;
+                                    downloadUrl = a.optString("browser_download_url", "");
+                                    assetSize = a.optLong("size", 0L);
+                                    break;
+                                }
                             }
                         }
+                        boolean newer = !tag.isEmpty() && isRemoteNewer(tag, currentVer);
+                        info = new ReleaseInfo(tag, title, body, htmlUrl, assetName, downloadUrl, assetSize, newer);
                     }
-                    boolean newer = !tag.isEmpty() && isRemoteNewer(tag, currentVer);
-                    info = new ReleaseInfo(tag, title, body, htmlUrl, assetName, downloadUrl, assetSize, newer);
                 }
+            } catch (UnknownHostException | SocketException e) {
+                networkBlocked = true;
+                err = e.getMessage() != null ? e.getMessage() : "No network connection";
             } catch (Exception e) {
                 err = e.getMessage() != null ? e.getMessage() : "Network error checking GitHub updates";
             } finally {
@@ -129,7 +160,8 @@ public final class AppUpdater {
             }
             final ReleaseInfo finalInfo = info;
             final String finalErr = err;
-            mainHandler.post(() -> callback.onResult(finalInfo, finalErr));
+            final boolean finalBlocked = networkBlocked;
+            mainHandler.post(() -> callback.onResult(finalInfo, finalErr, finalBlocked));
         });
     }
 

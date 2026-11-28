@@ -3016,13 +3016,39 @@ public class MainDialerActivity extends Activity implements CallSessionManager.U
         if (tvUpdateAction != null) {
             tvUpdateAction.setText("Checking...");
         }
-        AppUpdater.checkLatestReleaseAsync(this, (release, error) -> {
+        AppUpdater.checkLatestReleaseAsync(this, (release, error, networkBlocked) -> {
             updateCheckRunning = false;
             if (isFinishing() || isDestroyed()) {
                 return;
             }
             if (tvUpdateAction != null) {
                 tvUpdateAction.setText("Check ›");
+            }
+            if (error != null && networkBlocked) {
+                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("Network Access Needed")
+                        .setMessage("Phone cannot reach GitHub updates.\n\n• Turn on Wi-Fi or Mobile Data.\n• If internet is already ON, open App Info → Mobile data & Wi-Fi → turn Allow network access ON.")
+                        .setPositiveButton("App Info", (d, w) -> {
+                            try {
+                                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:" + getPackageName()));
+                                startActivity(i);
+                            } catch (Exception ignored) {
+                            }
+                        })
+                        .setNeutralButton("Internet Settings", (d, w) -> {
+                            try {
+                                startActivity(new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY));
+                            } catch (Exception e) {
+                                try {
+                                    startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                return;
             }
             if (error != null) {
                 new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
