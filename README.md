@@ -17,15 +17,15 @@ Screens incoming calls completely in the background using **Qualcomm PAL uplink 
 - **Privacy & Safety Toggles:**
   - **Contact Number Privacy:** Hides saved contacts' raw phone numbers and carrier SIM labels across Recents, Contacts, Voicemail, Search, and Incoming/In-Call screens (`Show Number & SIM Name on Calls` toggle in Settings, **OFF** by default).
   - **Double-Tap to Call:** Optional tap-again safeguard on Recents and Contacts (`Tap again to call`).
-- **Plug & Play Single APK (`v1.1.0`):** Bundles `poco-pal-greeting` (`res/raw/poco_pal_greeting`) and `poco-pal-downlink.jar` (`res/raw/poco_pal_downlink`) inside the APK, auto-syncs `/data/local/tmp/` helpers when root is available, guides permissions on install, and supports **in-app GitHub Release updates** (`Settings → App Updates`).
+- **Basic Single APK (`v1.1.1`):** Bundles `poco-pal-greeting` (`res/raw/poco_pal_greeting`) and `poco-pal-downlink.jar` (`res/raw/poco_pal_downlink`) inside the APK, auto-syncs `/data/local/tmp/` helpers when root is available, guides permissions on install, adds `30s` minimum voicemail recording length, suppresses notification/disconnect vibration when voicemail ends, and supports **in-app GitHub Release updates** (`Settings → App Updates`).
 
 ---
 
-## Plug & Play Setup (Rooted Users)
+## Basic Setup (Rooted Users)
 
 > **Device note:** Built & verified on **POCO F6 (`peridot`, Snapdragon 8s Gen 3)** where `/vendor/lib64/libpalclient.so` exposes Qualcomm PAL `PAL_STREAM_VOICE_CALL_MUSIC` (`48 kHz` stereo S16_LE).
 
-1. Download **`Voice-Mail-v1.1.0.apk`** from [GitHub Releases](https://github.com/RishabhDotIn/Voice-Mail-AOSP/releases) (or [`release/Voice-Mail-v1.1.0.apk`](release/Voice-Mail-v1.1.0.apk)).
+1. Download **`Dialer-Voice-Mail-AOSP.apk`** from [GitHub Releases](https://github.com/RishabhDotIn/Voice-Mail-AOSP/releases) (or [`release/Dialer-Voice-Mail-AOSP.apk`](release/Dialer-Voice-Mail-AOSP.apk)).
 2. Install and open **Phone**.
 3. Follow the startup setup prompt to grant:
    - **Default Phone App** role (`ROLE_DIALER`)
@@ -62,7 +62,7 @@ Incoming Call ─▶ LiveInCallService / CallSessionManager
   - `dialer-app/build.ps1` — Zero-Gradle Windows build pipeline (`aapt2`, `javac`, `d8`, `zipalign`, `apksigner`)
 - `DownlinkProbe.java` — Privileged downlink capture & RX mute helper compiled into `poco_pal_downlink.jar`
 - `native-pal/` — ARM64 Qualcomm PAL uplink injector C/assembly source (`pal_greeting.c`, `pal_start.S`, `PalApi.h`, `PalDefs.h`)
-- `release/` — Ready-to-install signed APK (`Voice-Mail-v1.1.0.apk`)
+- `release/` — Ready-to-install signed APK (`Dialer-Voice-Mail-AOSP.apk`)
 
 ---
 

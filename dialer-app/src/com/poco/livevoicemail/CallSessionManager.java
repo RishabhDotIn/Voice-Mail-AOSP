@@ -66,7 +66,13 @@ public final class CallSessionManager {
         t.setDaemon(true);
         return t;
     });
+    private final ExecutorService hapticExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "voicemail-haptic");
+        t.setDaemon(true);
+        return t;
+    });
     private final CallOverlayBanner overlayBanner = new CallOverlayBanner();
+    private static final long DISCONNECT_RESTORE_DELAY_MS = 1500L;
 
     private Context appContext;
     private InCallService inCallService;
@@ -114,6 +120,12 @@ public final class CallSessionManager {
         if (activeCall != null && activeCall.getState() == Call.STATE_RINGING
                 && voicemailPhase == VoicemailPhase.NONE) {
             takeMessage();
+        }
+    };
+
+    private final Runnable restoreDisconnectVibrateRunnable = () -> {
+        if (appContext != null && (activeCall == null || activeCall.getState() == Call.STATE_DISCONNECTED)) {
+            restoreDisconnectVibrationNow();
         }
     };
 
@@ -477,6 +489,8 @@ public final class CallSessionManager {
             return;
         }
         activeCall = call;
+        mainHandler.removeCallbacks(restoreDisconnectVibrateRunnable);
+        restoreDisconnectVibrationNow();
         voicemailPhase = VoicemailPhase.NONE;
         userRequestedJoin = false;
         callWentToVoicemail = false;
@@ -589,12 +603,14 @@ public final class CallSessionManager {
         stopPowerRejectWatcher();
         overlayBanner.dismiss();
         call.unregisterCallback(callCallback);
+        final boolean wasVoicemailWithoutJoin = callWentToVoicemail && !userRequestedJoin;
         stopCallRecording(!callWentToVoicemail);
         cleanupVoicemailResources(true);
         voicemailPhase = VoicemailPhase.NONE;
         currentAudioLevel = 0.08f;
 
         if (secondaryCall != null) {
+            restoreDisconnectVibrationNow();
             Call promoted = secondaryCall;
             secondaryCall = null;
             promoted.unregisterCallback(secondaryCallback);
@@ -620,6 +636,11 @@ public final class CallSessionManager {
         callAudioState = null;
         callConnectedAtMs = 0L;
         recordStartedAtMs = 0L;
+        if (wasVoicemailWithoutJoin) {
+            scheduleRestoreDisconnectVibrate(DISCONNECT_RESTORE_DELAY_MS);
+        } else {
+            restoreDisconnectVibrationNow();
+        }
         refreshProximityState();
         if (inCallService instanceof LiveInCallService) {
             ((LiveInCallService) inCallService).stopCallForeground();
@@ -770,6 +791,9 @@ public final class CallSessionManager {
         callWentToVoicemail = true;
         stopCallRecording(false);
         userRequestedJoin = false;
+        mainHandler.removeCallbacks(restoreDisconnectVibrateRunnable);
+        final Context vmCtx = appContext;
+        hapticExecutor.execute(() -> PrivilegedAudioBridge.suppressDisconnectVibrationForVoicemail(vmCtx));
         sessionSaved.set(false);
         voicemailPhase = VoicemailPhase.ANSWERING;
         liveTranscript = "";
@@ -798,6 +822,7 @@ public final class CallSessionManager {
             return;
         }
         userRequestedJoin = true;
+        restoreDisconnectVibrationNow();
         voicemailPhase = VoicemailPhase.STOPPING;
         audioBridge.abortAsync();
         if (liveTranscriber != null) {
@@ -1018,10 +1043,26 @@ public final class CallSessionManager {
                 }
             }
             setMicMuted(false);
+            if (state == Call.STATE_DISCONNECTED && callWentToVoicemail && !userRequestedJoin) {
+                scheduleRestoreDisconnectVibrate(DISCONNECT_RESTORE_DELAY_MS);
+            }
         }
         updateOngoingNotification();
         refreshProximityState();
         notifyUpdated();
+    }
+
+    private void scheduleRestoreDisconnectVibrate(long delayMs) {
+        mainHandler.removeCallbacks(restoreDisconnectVibrateRunnable);
+        mainHandler.postDelayed(restoreDisconnectVibrateRunnable, delayMs);
+    }
+
+    private void restoreDisconnectVibrationNow() {
+        mainHandler.removeCallbacks(restoreDisconnectVibrateRunnable);
+        if (appContext != null) {
+            final Context ctx = appContext;
+            hapticExecutor.execute(() -> PrivilegedAudioBridge.restoreDisconnectVibrationIfPending(ctx));
+        }
     }
 
     private synchronized void startPowerRejectWatcher() {

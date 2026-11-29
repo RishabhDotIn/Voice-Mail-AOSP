@@ -1130,7 +1130,7 @@ public class MainDialerActivity extends Activity implements CallSessionManager.U
 
         btnCycleMaxRecord.setOnClickListener(v -> {
             int cur = LiveVoicemailApp.getMaxRecordSec(this);
-            int next = (cur == 60) ? 120 : (cur == 120) ? 180 : (cur == 180) ? 300 : 60;
+            int next = (cur == 30) ? 60 : (cur == 60) ? 120 : (cur == 120) ? 180 : (cur == 180) ? 300 : 30;
             LiveVoicemailApp.setMaxRecordSec(this, next);
             refreshVoicemailSettings();
         });
@@ -1394,7 +1394,7 @@ public class MainDialerActivity extends Activity implements CallSessionManager.U
                 : (LiveVoicemailApp.LANG_ENGLISH.equals(lang)
                 ? "English ›" : "Hinglish ›");
         tvValRingTimeout.setText(ring == 0 ? "Manual ›" : (ring + "s ›"));
-        tvValMaxRecord.setText((maxRec / 60) + " min ›");
+        tvValMaxRecord.setText(maxRec < 60 ? (maxRec + "s ›") : ((maxRec / 60) + " min ›"));
         tvValTranscriptLang.setText(langLabel);
         if (tvValGreeting != null) {
             String profileId = LiveVoicemailApp.getGreetingProfileId(this);

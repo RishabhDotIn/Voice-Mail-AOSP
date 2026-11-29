@@ -87,7 +87,7 @@ public final class AppUpdater {
             }
         } catch (Exception ignored) {
         }
-        return "1.1.0";
+        return "1.1.1";
     }
 
     public static void checkLatestReleaseAsync(Context context, CheckCallback callback) {
@@ -307,7 +307,7 @@ public final class AppUpdater {
     private static String sanitizeApkName(String assetName, String tagName) {
         String base = (assetName != null && !assetName.trim().isEmpty())
                 ? assetName.trim()
-                : ("Voice-Mail-" + (tagName != null ? tagName.trim() : "update") + ".apk");
+                : ("Dialer-Voice-Mail-AOSP-" + (tagName != null ? tagName.trim() : "update") + ".apk");
         base = base.replaceAll("[^A-Za-z0-9._-]", "_");
         if (!base.toLowerCase(java.util.Locale.US).endsWith(".apk")) {
             base = base + ".apk";

@@ -2,6 +2,7 @@ package com.poco.livevoicemail;
 
 import android.content.Context;
 import android.media.AudioManager;
+import android.provider.Settings;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -22,6 +23,8 @@ public final class PrivilegedAudioBridge {
     private static final int DOWNLINK_JAR_VERSION = 2;
     private static final int GREETING_BIN_VERSION = 1;
     private static final int DEFAULT_PCM_VERSION = 1;
+    private static final String SYSTEM_KEY_VIBRATE_ON_DISCONNECT = "vibrate_on_disconnect";
+    private static final Object DISCONNECT_VIBRATE_LOCK = new Object();
 
     private volatile Process activeProcess;
     private volatile boolean cancelled;
@@ -339,6 +342,89 @@ public final class PrivilegedAudioBridge {
 
     private static String shQuote(String s) {
         return "'" + s.replace("'", "'\\''") + "'";
+    }
+
+    /**
+     * Suppresses Telecom's system call-end haptic while a call is handled silently by Live Voicemail,
+     * saving the user's prior {@code vibrate_on_disconnect} state so normal calls still vibrate on end.
+     */
+    public static void suppressDisconnectVibrationForVoicemail(Context context) {
+        if (context == null) {
+            return;
+        }
+        synchronized (DISCONNECT_VIBRATE_LOCK) {
+            Context app = context.getApplicationContext();
+            int pending = LiveVoicemailApp.getPendingRestoreDisconnectVibrate(app);
+            if (pending < 0) {
+                int current = readDisconnectVibration(app);
+                if (current <= 0) {
+                    return;
+                }
+                LiveVoicemailApp.setPendingRestoreDisconnectVibrate(app, current);
+                if (!writeDisconnectVibration(app, 0)) {
+                    LiveVoicemailApp.setPendingRestoreDisconnectVibrate(app, -1);
+                }
+            } else {
+                writeDisconnectVibration(app, 0);
+            }
+        }
+    }
+
+    /**
+     * Restores the saved {@code vibrate_on_disconnect} setting after voicemail ends or when joining live.
+     */
+    public static void restoreDisconnectVibrationIfPending(Context context) {
+        if (context == null) {
+            return;
+        }
+        synchronized (DISCONNECT_VIBRATE_LOCK) {
+            Context app = context.getApplicationContext();
+            int pending = LiveVoicemailApp.getPendingRestoreDisconnectVibrate(app);
+            if (pending < 0) {
+                return;
+            }
+            if (writeDisconnectVibration(app, pending)) {
+                LiveVoicemailApp.setPendingRestoreDisconnectVibrate(app, -1);
+            }
+        }
+    }
+
+    private static int readDisconnectVibration(Context context) {
+        try {
+            int val = Settings.System.getInt(context.getContentResolver(), SYSTEM_KEY_VIBRATE_ON_DISCONNECT, -1);
+            if (val >= 0) {
+                return val;
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Process proc = new ProcessBuilder("su", "-c", "settings get system " + SYSTEM_KEY_VIBRATE_ON_DISCONNECT)
+                    .redirectErrorStream(true).start();
+            String out = readSmallOutput(proc.getInputStream()).trim();
+            if (proc.waitFor(3, TimeUnit.SECONDS) && proc.exitValue() == 0 && !out.isEmpty() && !"null".equals(out)) {
+                return Integer.parseInt(out);
+            }
+        } catch (Exception ignored) {
+        }
+        return -1;
+    }
+
+    private static boolean writeDisconnectVibration(Context context, int value) {
+        try {
+            if (Settings.System.canWrite(context)) {
+                return Settings.System.putInt(context.getContentResolver(), SYSTEM_KEY_VIBRATE_ON_DISCONNECT, value);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Process proc = new ProcessBuilder("su", "-c",
+                    "settings put system " + SYSTEM_KEY_VIBRATE_ON_DISCONNECT + " " + value)
+                    .redirectErrorStream(true).start();
+            readSmallOutput(proc.getInputStream());
+            return proc.waitFor(3, TimeUnit.SECONDS) && proc.exitValue() == 0;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private static String readSmallOutput(InputStream in) throws IOException {

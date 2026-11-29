@@ -23,6 +23,7 @@ public class LiveVoicemailApp extends Application {
     public static final String KEY_AUTO_CALL_RECORD = "auto_call_record";
     public static final String KEY_DOUBLE_TAP_TO_CALL = "double_tap_to_call";
     public static final String KEY_SHOW_CONTACT_CALL_DETAILS = "show_contact_call_details";
+    public static final String KEY_PENDING_RESTORE_DISCONNECT_VIBRATE = "pending_restore_disconnect_vibrate";
     public static final String KEY_TRANSCRIPT_LANG = "transcript_lang";
     public static final String KEY_GREETING_PROFILE_ID = "greeting_profile_id";
     public static final String KEY_GREETING_LABEL = "greeting_label";
@@ -47,6 +48,9 @@ public class LiveVoicemailApp extends Application {
         CallSessionManager.getInstance().init(getApplicationContext());
         IO_EXECUTOR.execute(() -> {
             PrivilegedAudioBridge.ensureAllHelpersSynced(getApplicationContext());
+            if (CallSessionManager.getInstance().getActiveCall() == null) {
+                PrivilegedAudioBridge.restoreDisconnectVibrationIfPending(getApplicationContext());
+            }
             GreetingManager.checkAndApplyExpiry(getApplicationContext());
             cleanStaleStorage(getApplicationContext());
         });
@@ -185,6 +189,15 @@ public class LiveVoicemailApp extends Application {
                 && !isShowContactCallDetailsEnabled(context)
                 && savedContactName != null
                 && !savedContactName.trim().isEmpty();
+    }
+
+    public static int getPendingRestoreDisconnectVibrate(Context context) {
+        return prefs(context).getInt(KEY_PENDING_RESTORE_DISCONNECT_VIBRATE, -1);
+    }
+
+    public static void setPendingRestoreDisconnectVibrate(Context context, int value) {
+        // Commit synchronously so a prior setting isn't lost if the process is killed mid-voicemail.
+        prefs(context).edit().putInt(KEY_PENDING_RESTORE_DISCONNECT_VIBRATE, value).commit();
     }
 
     public static void saveCnapName(Context context, String number, String cnapName) {

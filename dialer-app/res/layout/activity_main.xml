@@ -1313,7 +1313,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="1dp"
-                                android:text="Version 1.1.0 · GitHub Releases"
+                                android:text="Version 1.1.1 · GitHub Releases"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>

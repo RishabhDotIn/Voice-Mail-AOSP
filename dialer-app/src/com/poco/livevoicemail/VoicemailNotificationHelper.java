@@ -15,7 +15,7 @@ public final class VoicemailNotificationHelper {
     public static final String CHANNEL_ONGOING_CALLS = "ongoing_calls_v2";
     public static final String CHANNEL_VM_SCREENING = "voicemail_screening_v2";
     public static final String CHANNEL_MISSED_CALLS = "missed_calls_v1";
-    public static final String CHANNEL_VOICEMAILS = "new_voicemails_v1";
+    public static final String CHANNEL_VOICEMAILS = "new_voicemails_v2";
     public static final int NOTIFICATION_ID_CALL = 1001;
     public static final int NOTIFICATION_ID_MISSED = 1002;
     public static final int NOTIFICATION_ID_VOICEMAIL = 1003;
@@ -31,6 +31,7 @@ public final class VoicemailNotificationHelper {
             nm.deleteNotificationChannel(LEGACY_CHANNEL_INCOMING);
             nm.deleteNotificationChannel("incoming_calls_v2");
             nm.deleteNotificationChannel("ongoing_calls");
+            nm.deleteNotificationChannel("new_voicemails_v1");
         } catch (Exception ignored) {
         }
 
@@ -85,10 +86,13 @@ public final class VoicemailNotificationHelper {
         NotificationChannel voicemails = new NotificationChannel(
                 CHANNEL_VOICEMAILS,
                 "New Voicemails",
-                NotificationManager.IMPORTANCE_HIGH
+                NotificationManager.IMPORTANCE_DEFAULT
         );
         voicemails.setDescription("Live Voicemail recordings and transcripts");
         voicemails.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        voicemails.enableVibration(false);
+        voicemails.setVibrationPattern(new long[0]);
+        voicemails.setSound(null, null);
         voicemails.setShowBadge(true);
         nm.createNotificationChannel(voicemails);
     }
@@ -293,6 +297,7 @@ public final class VoicemailNotificationHelper {
                 .setContentTitle("Voicemail from " + who)
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(openPi)
