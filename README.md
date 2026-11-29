@@ -11,13 +11,13 @@ Screens incoming calls completely in the background using **Qualcomm PAL uplink 
 - **On-Device Live Voicemail:** Answer calls silently in background without alerting or using your mic. Plays an uplink greeting directly to telephony TX via Qualcomm PAL (`/vendor/lib64/libpalclient.so`), captures caller audio from `VOICE_DOWNLINK`, and transcribes live (**Hinglish / Hindi / English**).
 - **Zero-Alert Screening (Lockscreen & Unlocked):** Answering a call via Voicemail keeps the screen and lockscreen uninterrupted, showing a discreet expandable voicemail screening notification only when spoken words arrive.
 - **Lifestyle Greeting Studio (`GreetingStudioActivity`):** Built-in studio presets (`Normal`, `Away`, `Driving`, `Meeting`, `Gym`, `Studying`, `Sleeping`, `College`, `Class`, `Exam`) + timed auto-revert countdowns + custom voice/TTS greeting recording.
-- **Floating Swipe Call Banner (`CallOverlayBanner`):** Compact top call pill while unlocked — swipe down to expand smoothly into full in-call controls, or swipe up to silence/hide.
+- **Floating Swipe Call Banner (`CallOverlayBanner`):** Single compact top call pill while unlocked (no duplicate system heads-up popup, auto-centered compact capsule in landscape & dynamic rotation support). Answer calls **in-place** inside the banner (`Speaker` toggle, `End`, live call timer) without leaving videos/games, tap/swipe down to expand into upright **Portrait** full-screen controls, or swipe up to tuck quietly into the shade.
 - **Lockscreen Slider (`SlideToAnswerView`):** Clean swipe-to-answer slider on lockscreen + **Double-Press Power to Decline**.
 - **Auto-Record Answered Calls:** Records answered calls cleanly from `VOICE_DOWNLINK` into the in-app Recordings tab (skips calls handled by Voicemail).
 - **Privacy & Safety Toggles:**
   - **Contact Number Privacy:** Hides saved contacts' raw phone numbers and carrier SIM labels across Recents, Contacts, Voicemail, Search, and Incoming/In-Call screens (`Show Number & SIM Name on Calls` toggle in Settings, **OFF** by default).
   - **Double-Tap to Call:** Optional tap-again safeguard on Recents and Contacts (`Tap again to call`).
-- **Basic Single APK (`v1.1.1`):** Bundles `poco-pal-greeting` (`res/raw/poco_pal_greeting`) and `poco-pal-downlink.jar` (`res/raw/poco_pal_downlink`) inside the APK, auto-syncs `/data/local/tmp/` helpers when root is available, guides permissions on install, adds `30s` minimum voicemail recording length, suppresses notification/disconnect vibration when voicemail ends, and supports **in-app GitHub Release updates** (`Settings → App Updates`).
+- **Basic Single APK (`v1.1.2`):** Bundles `poco-pal-greeting` (`res/raw/poco_pal_greeting`) and `poco-pal-downlink.jar` (`res/raw/poco_pal_downlink`) inside the APK, auto-syncs `/data/local/tmp/` helpers when root is available, guides permissions on install, adds `30s` minimum voicemail recording length, suppresses notification/disconnect vibration when voicemail ends, fixes dual-popup / landscape orientation handling, and supports **in-app GitHub Release updates** (`Settings → App Updates`).
 
 ---
 

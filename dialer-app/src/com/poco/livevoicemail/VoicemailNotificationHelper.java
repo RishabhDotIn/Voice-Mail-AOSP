@@ -12,6 +12,7 @@ import android.graphics.Color;
 public final class VoicemailNotificationHelper {
     private static final String LEGACY_CHANNEL_INCOMING = "incoming_calls";
     public static final String CHANNEL_INCOMING_CALLS = "incoming_calls_v3";
+    public static final String CHANNEL_INCOMING_SILENT = "incoming_calls_quiet_v1";
     public static final String CHANNEL_ONGOING_CALLS = "ongoing_calls_v2";
     public static final String CHANNEL_VM_SCREENING = "voicemail_screening_v2";
     public static final String CHANNEL_MISSED_CALLS = "missed_calls_v1";
@@ -49,6 +50,18 @@ public final class VoicemailNotificationHelper {
         incoming.enableVibration(false);
         incoming.setShowBadge(false);
         nm.createNotificationChannel(incoming);
+
+        NotificationChannel incomingQuiet = new NotificationChannel(
+                CHANNEL_INCOMING_SILENT,
+                "Incoming Calls (Banner Shade)",
+                NotificationManager.IMPORTANCE_LOW
+        );
+        incomingQuiet.setDescription("Quiet incoming call controls in notification shade while floating banner is active");
+        incomingQuiet.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        incomingQuiet.setSound(null, null);
+        incomingQuiet.enableVibration(false);
+        incomingQuiet.setShowBadge(false);
+        nm.createNotificationChannel(incomingQuiet);
 
         NotificationChannel ongoing = new NotificationChannel(
                 CHANNEL_ONGOING_CALLS,
@@ -99,12 +112,18 @@ public final class VoicemailNotificationHelper {
 
     public static Notification buildIncomingNotification(Context context, String displayName,
                                                          String number, boolean useFullScreen) {
-        return buildIncomingNotification(context, displayName, number, useFullScreen, false);
+        return buildIncomingNotification(context, displayName, number, useFullScreen, false, !useFullScreen);
     }
 
     public static Notification buildIncomingNotification(Context context, String displayName,
                                                          String number, boolean useFullScreen,
                                                          boolean quietUpdate) {
+        return buildIncomingNotification(context, displayName, number, useFullScreen, quietUpdate, !useFullScreen);
+    }
+
+    public static Notification buildIncomingNotification(Context context, String displayName,
+                                                         String number, boolean useFullScreen,
+                                                         boolean quietUpdate, boolean suppressHeadsUp) {
         ensureChannels(context);
         Intent openIntent = new Intent(context, InCallActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -122,6 +141,24 @@ public final class VoicemailNotificationHelper {
         String subtitle = (number != null && !number.isEmpty() && !number.equals(title))
                 ? number
                 : "Incoming cellular call";
+
+        if (suppressHeadsUp) {
+            return new Notification.Builder(context, CHANNEL_INCOMING_SILENT)
+                    .setSmallIcon(R.drawable.ic_call)
+                    .setColor(Color.parseColor("#30D158"))
+                    .setContentTitle(title)
+                    .setContentText(subtitle)
+                    .setCategory(Notification.CATEGORY_CALL)
+                    .setOngoing(true)
+                    .setAutoCancel(false)
+                    .setOnlyAlertOnce(true)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setContentIntent(fullScreenPi)
+                    .addAction(new Notification.Action.Builder(null, "Decline", declinePi).build())
+                    .addAction(new Notification.Action.Builder(null, "Voicemail", takeMsgPi).build())
+                    .addAction(new Notification.Action.Builder(null, "Answer", answerPi).build())
+                    .build();
+        }
 
         Person caller = new Person.Builder()
                 .setName(title)
@@ -143,11 +180,13 @@ public final class VoicemailNotificationHelper {
                 .setAutoCancel(false)
                 .setOnlyAlertOnce(quietUpdate)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setFullScreenIntent(fullScreenPi, true)
                 .setContentIntent(fullScreenPi)
                 .setStyle(callStyle)
                 .addAction(new Notification.Action.Builder(
                         null, "Voicemail", takeMsgPi).build());
+        if (useFullScreen) {
+            builder.setFullScreenIntent(fullScreenPi, true);
+        }
 
         return builder.build();
     }

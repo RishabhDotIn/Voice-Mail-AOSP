@@ -550,6 +550,31 @@ public final class CallSessionManager {
         return "cellular call";
     }
 
+    private boolean isDeviceLockedOrSleeping() {
+        if (appContext == null) {
+            return false;
+        }
+        KeyguardManager km = appContext.getSystemService(KeyguardManager.class);
+        PowerManager pm = appContext.getSystemService(PowerManager.class);
+        boolean locked = km != null && km.isKeyguardLocked();
+        boolean sleeping = pm != null && !pm.isInteractive();
+        return locked || sleeping;
+    }
+
+    private boolean shouldSuppressSystemIncomingHun(int callState) {
+        if (callState != Call.STATE_RINGING) {
+            return true;
+        }
+        if (overlayMinimizedToNotif) {
+            return true;
+        }
+        if (isDeviceLockedOrSleeping()) {
+            return false;
+        }
+        return shouldLaunchFullScreenOnCallAdd(callState)
+                || (appContext != null && Settings.canDrawOverlays(appContext));
+    }
+
     private boolean shouldLaunchFullScreenOnCallAdd(int callState) {
         if (appContext == null) {
             return false;
@@ -563,11 +588,7 @@ public final class CallSessionManager {
         if (LiveVoicemailApp.isAnyUiVisible()) {
             return true;
         }
-        KeyguardManager km = appContext.getSystemService(KeyguardManager.class);
-        PowerManager pm = appContext.getSystemService(PowerManager.class);
-        boolean locked = km != null && km.isKeyguardLocked();
-        boolean sleeping = pm != null && !pm.isInteractive();
-        return locked || sleeping;
+        return isDeviceLockedOrSleeping();
     }
 
     public void launchInCallUi() {
@@ -659,6 +680,32 @@ public final class CallSessionManager {
         stopPowerRejectWatcher();
         if (activeCall != null && activeCall.getState() == Call.STATE_RINGING) {
             activeCall.answer(VideoProfile.STATE_AUDIO_ONLY);
+        }
+    }
+
+    public void answerInBanner() {
+        mainHandler.removeCallbacks(ringTimeoutRunnable);
+        stopPowerRejectWatcher();
+        if (activeCall == null || activeCall.getState() != Call.STATE_RINGING) {
+            dismissBannerOverlay();
+            return;
+        }
+        overlayMinimizedToNotif = false;
+        overlayBanner.enterConnectedMode(
+                inCallService, getDisplayName(), buildConnectedOverlaySub(), callAudioState);
+        activeCall.answer(VideoProfile.STATE_AUDIO_ONLY);
+    }
+
+    public void minimizeConnectedBannerToNotification() {
+        overlayMinimizedToNotif = true;
+        updateOngoingNotification();
+    }
+
+    public void dismissBannerOverlay() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            overlayBanner.dismiss();
+        } else {
+            mainHandler.post(overlayBanner::dismiss);
         }
     }
 
@@ -1008,7 +1055,16 @@ public final class CallSessionManager {
             stopPowerRejectWatcher();
         }
         if (state != Call.STATE_RINGING) {
-            overlayBanner.dismiss();
+            boolean keepConnectedBanner = overlayBanner.isShowing()
+                    && overlayBanner.isConnectedMode()
+                    && voicemailPhase == VoicemailPhase.NONE
+                    && (state == Call.STATE_ACTIVE
+                    || state == Call.STATE_HOLDING
+                    || state == Call.STATE_CONNECTING
+                    || state == Call.STATE_DIALING);
+            if (!keepConnectedBanner) {
+                overlayBanner.dismiss();
+            }
         }
         if (state == Call.STATE_ACTIVE && callConnectedAtMs == 0L) {
             callConnectedAtMs = System.currentTimeMillis();
@@ -1221,9 +1277,10 @@ public final class CallSessionManager {
         int state = activeCall.getState();
         if (state == Call.STATE_RINGING) {
             boolean useFullScreen = !overlayMinimizedToNotif && shouldLaunchFullScreenOnCallAdd(state);
+            boolean suppressHun = shouldSuppressSystemIncomingHun(state);
             String notifNumber = shouldHideContactSensitiveInfo() ? "" : callerNumber;
             service.showIncomingNotification(
-                    getDisplayName(), notifNumber, useFullScreen, overlayMinimizedToNotif);
+                    getDisplayName(), notifNumber, useFullScreen, overlayMinimizedToNotif, suppressHun);
         } else if (state != Call.STATE_DISCONNECTED) {
             boolean inVm = voicemailPhase != VoicemailPhase.NONE;
             String text = inVm
@@ -1305,7 +1362,46 @@ public final class CallSessionManager {
         }
     }
 
+    private String buildConnectedOverlaySub() {
+        String base = buildOverlaySub();
+        if (activeCall == null) {
+            return base;
+        }
+        int st = activeCall.getState();
+        if (secondaryCall != null && secondaryCall.getState() == Call.STATE_RINGING) {
+            return "Call waiting · " + getSecondaryLabel();
+        }
+        if (st == Call.STATE_HOLDING) {
+            return "on hold · " + base;
+        }
+        if (st == Call.STATE_ACTIVE && callConnectedAtMs > 0L) {
+            return UiMotion.formatDurationClock((int) getCallElapsedSec()) + " · " + base;
+        }
+        if (st == Call.STATE_DIALING || st == Call.STATE_CONNECTING) {
+            return "connecting... · " + base;
+        }
+        return base;
+    }
+
+    private void updateConnectedOverlayIfNeeded() {
+        if (overlayBanner.isShowing() && overlayBanner.isConnectedMode()) {
+            Runnable task = () -> {
+                if (overlayBanner.isShowing() && overlayBanner.isConnectedMode()
+                        && activeCall != null && voicemailPhase == VoicemailPhase.NONE) {
+                    overlayBanner.updateConnectedState(
+                            getDisplayName(), buildConnectedOverlaySub(), callAudioState);
+                }
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                task.run();
+            } else {
+                mainHandler.post(task);
+            }
+        }
+    }
+
     private void notifyUpdated() {
+        updateConnectedOverlayIfNeeded();
         for (UiListener listener : listeners) {
             listener.onSessionUpdated();
         }

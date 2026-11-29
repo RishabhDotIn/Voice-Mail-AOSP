@@ -4,12 +4,19 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.content.ComponentCallbacks;
 import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.telecom.CallAudioState;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
@@ -18,18 +25,21 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.WindowMetrics;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 /**
- * Floating incoming-call overlay banner:
- * - Unfolds smoothly downward from top edge
- * - Swipe down -> stretches smoothly and expands directly into full-screen InCallActivity
- * - Swipe up -> slides into notification shade & silences ringer/vibration
- * - Single tap on body does nothing; >=2 taps animates up/down chevron guide
+ * Floating call overlay banner:
+ * - Unfolds smoothly downward from top edge and stays compact/centered in landscape
+ * - Adapts live on device rotation and display cutout / status-bar changes
+ * - Accepting from banner answers in-place into a compact ongoing call pill (Speaker / End)
+ * - Swipe down (or single-tap connected banner) expands smoothly into portrait InCallActivity
+ * - Swipe up tucks quietly into the notification shade (silencing ringer when incoming)
  */
 public final class CallOverlayBanner {
     private static final OvershootInterpolator SNAP_SPRING = new OvershootInterpolator(1.05f);
@@ -38,14 +48,23 @@ public final class CallOverlayBanner {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager windowManager;
+    private Context configContext;
+    private ComponentCallbacks configCallback;
     private View overlayView;
     private View bannerCard;
     private WindowManager.LayoutParams windowLp;
     private int baseWindowY;
+    private int lastScreenW = -1;
+    private int lastScreenH = -1;
     private float density = 3f;
 
     private TextView tvCaller;
     private TextView tvSub;
+    private View ringActionsGroup;
+    private View connectedActionsGroup;
+    private FrameLayout btnBannerSpeaker;
+    private ImageView icBannerSpeaker;
+    private TextView tvGuideUpLabel;
     private String baseSubtitle = "cellular call";
 
     private View swipeGuide;
@@ -57,6 +76,8 @@ public final class CallOverlayBanner {
 
     private int tapCount = 0;
     private long lastTapMs = 0L;
+    private boolean connectedMode = false;
+    private boolean dragActive = false;
     private boolean dismissing = false;
     private final Runnable hideGuideRunnable = this::hideSwipeGuide;
 
@@ -81,12 +102,14 @@ public final class CallOverlayBanner {
                     downX = ev.getRawX();
                     downY = ev.getRawY();
                     dragging = false;
+                    dragActive = false;
                     return false;
                 case MotionEvent.ACTION_MOVE: {
                     float dy = ev.getRawY() - downY;
                     float dx = ev.getRawX() - downX;
                     if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
                         dragging = true;
+                        dragActive = true;
                         cancelWindowYAnim();
                         return true;
                     }
@@ -95,6 +118,7 @@ public final class CallOverlayBanner {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     dragging = false;
+                    dragActive = false;
                     return false;
                 default:
                     return false;
@@ -131,7 +155,9 @@ public final class CallOverlayBanner {
                         if (dy >= 30f * density) {
                             tvSub.setText("↓ Release to expand");
                         } else if (dy <= -30f * density) {
-                            tvSub.setText("↑ Release to Hide & Silence");
+                            tvSub.setText(connectedMode
+                                    ? "↑ Release to Hide Banner"
+                                    : "↑ Release to Hide & Silence");
                         } else {
                             tvSub.setText(baseSubtitle);
                         }
@@ -140,6 +166,7 @@ public final class CallOverlayBanner {
                 }
                 case MotionEvent.ACTION_UP: {
                     dragging = false;
+                    dragActive = false;
                     if (dy >= 44f * density) {
                         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                         animateExpandToFullScreen();
@@ -153,6 +180,7 @@ public final class CallOverlayBanner {
                 }
                 case MotionEvent.ACTION_CANCEL:
                     dragging = false;
+                    dragActive = false;
                     snapWindowBack();
                     return true;
                 default:
@@ -161,11 +189,21 @@ public final class CallOverlayBanner {
         }
     }
 
+    public boolean isShowing() {
+        return overlayView != null && !dismissing;
+    }
+
+    public boolean isConnectedMode() {
+        return connectedMode;
+    }
+
     public void show(Context serviceContext, String callerTitle, String subtitle) {
         if (serviceContext == null || !Settings.canDrawOverlays(serviceContext)) {
             return;
         }
         if (overlayView != null) {
+            connectedMode = false;
+            applyModeControlsVisibility(false);
             update(callerTitle, subtitle);
             return;
         }
@@ -183,6 +221,10 @@ public final class CallOverlayBanner {
             }
             density = winCtx.getResources().getDisplayMetrics().density;
             dismissing = false;
+            connectedMode = false;
+            dragActive = false;
+            lastScreenW = -1;
+            lastScreenH = -1;
 
             BannerDragContainer container = new BannerDragContainer(winCtx);
             View content = LayoutInflater.from(winCtx).inflate(R.layout.overlay_incoming_banner, container, true);
@@ -190,20 +232,27 @@ public final class CallOverlayBanner {
             bannerCard = content.findViewById(R.id.banner_card);
             tvCaller = content.findViewById(R.id.tv_banner_caller);
             tvSub = content.findViewById(R.id.tv_banner_sub);
+            ringActionsGroup = content.findViewById(R.id.banner_ring_actions);
+            connectedActionsGroup = content.findViewById(R.id.banner_connected_actions);
+            btnBannerSpeaker = content.findViewById(R.id.btn_banner_speaker);
+            icBannerSpeaker = content.findViewById(R.id.ic_banner_speaker);
+            tvGuideUpLabel = content.findViewById(R.id.tv_guide_up_label);
             swipeGuide = content.findViewById(R.id.banner_swipe_guide);
             arrowUp = content.findViewById(R.id.tv_guide_up_arrow);
             arrowDown = content.findViewById(R.id.tv_guide_down_arrow);
             tapCount = 0;
             lastTapMs = 0L;
-            update(callerTitle, subtitle);
 
             View btnVm = content.findViewById(R.id.btn_banner_voicemail);
             View btnDecline = content.findViewById(R.id.btn_banner_decline);
             View btnAccept = content.findViewById(R.id.btn_banner_accept);
+            View btnEnd = content.findViewById(R.id.btn_banner_end);
 
             UiMotion.attachIosPressSpring(btnVm, 0.90f, true);
             UiMotion.attachIosPressSpring(btnDecline, 0.90f, true);
             UiMotion.attachIosPressSpring(btnAccept, 0.90f, true);
+            UiMotion.attachIosPressSpring(btnBannerSpeaker, 0.90f, true);
+            UiMotion.attachIosPressSpring(btnEnd, 0.90f, true);
 
             CallSessionManager mgr = CallSessionManager.getInstance();
             bannerCard.setOnClickListener(v -> onBannerBodyTapped(bannerCard));
@@ -216,23 +265,21 @@ public final class CallOverlayBanner {
                 mgr.declineOrDisconnect();
             });
             btnAccept.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+                mgr.answerInBanner();
+            });
+            btnBannerSpeaker.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                mgr.toggleSpeaker();
+            });
+            btnEnd.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CONFIRM);
                 dismiss();
-                mgr.answerNormally();
-                mgr.launchInCallUi(false);
+                mgr.declineOrDisconnect();
             });
 
-            int topInset = 0;
-            try {
-                topInset = windowManager.getCurrentWindowMetrics()
-                        .getWindowInsets()
-                        .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())
-                        .top;
-            } catch (Throwable ignored) {
-            }
-
-            baseWindowY = topInset + Math.round(4f * density);
             windowLp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -241,7 +288,10 @@ public final class CallOverlayBanner {
                     PixelFormat.TRANSLUCENT
             );
             windowLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-            windowLp.y = baseWindowY;
+            recomputeLayoutParams(false);
+
+            applyModeControlsVisibility(false);
+            update(callerTitle, subtitle);
 
             container.setAlpha(0f);
             container.setScaleX(0.80f);
@@ -249,6 +299,7 @@ public final class CallOverlayBanner {
             container.setTranslationY(-34f * density);
             windowManager.addView(container, windowLp);
             overlayView = container;
+            registerConfigListener(winCtx);
 
             container.post(() -> {
                 container.setPivotX(container.getWidth() * 0.5f);
@@ -269,7 +320,190 @@ public final class CallOverlayBanner {
         }
     }
 
+    public void enterConnectedMode(Context serviceContext, String callerTitle,
+                                   String subtitle, CallAudioState audioState) {
+        if (overlayView == null) {
+            show(serviceContext, callerTitle, subtitle);
+            if (overlayView == null) {
+                return;
+            }
+        }
+        connectedMode = true;
+        dismissing = false;
+        tapCount = 0;
+        lastTapMs = 0L;
+        hideSwipeGuide();
+        applyModeControlsVisibility(true);
+        updateConnectedState(callerTitle, subtitle, audioState);
+    }
+
+    public void updateConnectedState(String callerTitle, String subtitle, CallAudioState audioState) {
+        if (!connectedMode) {
+            update(callerTitle, subtitle);
+            return;
+        }
+        recomputeLayoutParamsIfMetricsChanged();
+        update(callerTitle, subtitle);
+        if (btnBannerSpeaker != null && icBannerSpeaker != null) {
+            int route = audioState != null ? audioState.getRoute() : CallAudioState.ROUTE_EARPIECE;
+            boolean active = (route == CallAudioState.ROUTE_SPEAKER || route == CallAudioState.ROUTE_BLUETOOTH);
+            btnBannerSpeaker.setActivated(active);
+            if (active) {
+                icBannerSpeaker.setColorFilter(Color.parseColor("#111113"));
+            } else {
+                icBannerSpeaker.clearColorFilter();
+            }
+        }
+    }
+
+    private void applyModeControlsVisibility(boolean connected) {
+        if (ringActionsGroup != null) {
+            ringActionsGroup.setVisibility(connected ? View.GONE : View.VISIBLE);
+        }
+        if (connectedActionsGroup != null) {
+            if (connected && connectedActionsGroup.getVisibility() != View.VISIBLE) {
+                connectedActionsGroup.setVisibility(View.VISIBLE);
+                UiMotion.animatePopReveal(connectedActionsGroup);
+            } else if (!connected) {
+                connectedActionsGroup.setVisibility(View.GONE);
+            }
+        }
+        if (tvGuideUpLabel != null) {
+            tvGuideUpLabel.setText(connected ? "Hide Banner" : "Hide & Silence");
+        }
+    }
+
+    private void registerConfigListener(Context winCtx) {
+        unregisterConfigListener();
+        if (winCtx == null) {
+            return;
+        }
+        configContext = winCtx;
+        configCallback = new ComponentCallbacks() {
+            @Override
+            public void onConfigurationChanged(Configuration newConfig) {
+                handler.post(() -> {
+                    if (overlayView != null && !dismissing) {
+                        density = overlayView.getResources().getDisplayMetrics().density;
+                        recomputeLayoutParams(true);
+                    }
+                });
+            }
+
+            @Override
+            public void onLowMemory() {
+            }
+        };
+        try {
+            configContext.registerComponentCallbacks(configCallback);
+        } catch (Throwable ignored) {
+            configCallback = null;
+            configContext = null;
+        }
+    }
+
+    private void unregisterConfigListener() {
+        if (configContext != null && configCallback != null) {
+            try {
+                configContext.unregisterComponentCallbacks(configCallback);
+            } catch (Throwable ignored) {
+            }
+        }
+        configCallback = null;
+        configContext = null;
+    }
+
+    private void recomputeLayoutParamsIfMetricsChanged() {
+        if (windowManager == null || overlayView == null || dismissing) {
+            return;
+        }
+        try {
+            Rect bounds = windowManager.getCurrentWindowMetrics().getBounds();
+            if (bounds.width() != lastScreenW || bounds.height() != lastScreenH) {
+                density = overlayView.getResources().getDisplayMetrics().density;
+                recomputeLayoutParams(true);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void recomputeLayoutParams(boolean applyToView) {
+        if (windowManager == null || windowLp == null) {
+            return;
+        }
+        int screenW = 0;
+        int screenH = 0;
+        int visBarTop = 0;
+        int ignBarTop = 0;
+        int cutoutTop = 0;
+        int cutoutLeft = 0;
+        int cutoutRight = 0;
+        try {
+            WindowMetrics metrics = windowManager.getCurrentWindowMetrics();
+            Rect bounds = metrics.getBounds();
+            screenW = bounds.width();
+            screenH = bounds.height();
+            WindowInsets wi = metrics.getWindowInsets();
+            Insets visBars = wi.getInsets(WindowInsets.Type.statusBars());
+            Insets ignBars = wi.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars());
+            Insets cutout = wi.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout());
+            visBarTop = visBars.top;
+            ignBarTop = ignBars.top;
+            cutoutTop = cutout.top;
+            cutoutLeft = cutout.left;
+            cutoutRight = cutout.right;
+        } catch (Throwable ignored) {
+        }
+        if (screenW <= 0 && overlayView != null) {
+            DisplayMetrics dm = overlayView.getResources().getDisplayMetrics();
+            screenW = dm.widthPixels;
+            screenH = dm.heightPixels;
+        }
+        lastScreenW = screenW;
+        lastScreenH = screenH;
+
+        boolean isLandscape = screenW > screenH && screenH > 0;
+        int safeW = Math.max(0, screenW - cutoutLeft - cutoutRight);
+        if (safeW <= 0) {
+            safeW = screenW;
+        }
+        // Portrait uses natural phone width (<=436dp); landscape stays a compact centered iOS pill (~392dp card + 24dp outer shadow padding).
+        int maxDp = isLandscape ? 416 : 436;
+        int maxPx = Math.round(maxDp * density);
+        int targetWidth = safeW > 0 ? Math.min(safeW, maxPx) : WindowManager.LayoutParams.MATCH_PARENT;
+
+        int topOffset;
+        if (isLandscape) {
+            int safeTop = Math.max(visBarTop, cutoutTop);
+            topOffset = safeTop > 0 ? safeTop + Math.round(6f * density) : Math.round(10f * density);
+        } else {
+            int safeTop = Math.max(Math.max(visBarTop, ignBarTop), cutoutTop);
+            topOffset = safeTop + Math.round(4f * density);
+        }
+
+        baseWindowY = topOffset;
+        windowLp.width = targetWidth;
+        windowLp.y = baseWindowY;
+        windowLp.x = (cutoutLeft - cutoutRight) / 2;
+        if (applyToView && overlayView != null && !dismissing) {
+            try {
+                windowManager.updateViewLayout(overlayView, windowLp);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private void onBannerBodyTapped(View card) {
+        if (dismissing) {
+            return;
+        }
+        if (connectedMode) {
+            if (card != null) {
+                card.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            }
+            animateExpandToFullScreen();
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         if (now - lastTapMs > 2400L) {
             tapCount = 1;
@@ -396,7 +630,7 @@ public final class CallOverlayBanner {
     }
 
     /**
-     * Morph-expands the floating pill cleanly while InCallActivity blooms from top-center underneath.
+     * Morph-expands the floating pill cleanly while InCallActivity blooms into full portrait view.
      */
     private void animateExpandToFullScreen() {
         dismissing = true;
@@ -443,11 +677,12 @@ public final class CallOverlayBanner {
 
     private void animateSwipeUpAndSilence() {
         dismissing = true;
+        final boolean wasConnected = connectedMode;
         cancelWindowYAnim();
         View view = overlayView;
         if (view == null || windowLp == null) {
             dismiss();
-            CallSessionManager.getInstance().silenceRingerAndMinimizeToNotification();
+            onSwipedUpAction(wasConnected);
             return;
         }
         int startY = windowLp.y;
@@ -461,18 +696,27 @@ public final class CallOverlayBanner {
             @Override
             public void onAnimationEnd(Animator animation) {
                 dismiss();
-                CallSessionManager.getInstance().silenceRingerAndMinimizeToNotification();
+                onSwipedUpAction(wasConnected);
             }
         });
         windowYAnim.start();
     }
 
+    private static void onSwipedUpAction(boolean wasConnected) {
+        if (wasConnected) {
+            CallSessionManager.getInstance().minimizeConnectedBannerToNotification();
+        } else {
+            CallSessionManager.getInstance().silenceRingerAndMinimizeToNotification();
+        }
+    }
+
     public void update(String callerTitle, String subtitle) {
+        recomputeLayoutParamsIfMetricsChanged();
         baseSubtitle = (subtitle != null && !subtitle.isEmpty()) ? subtitle : "cellular call";
         if (tvCaller != null) {
             tvCaller.setText(callerTitle != null && !callerTitle.isEmpty() ? callerTitle : "Unknown Caller");
         }
-        if (tvSub != null) {
+        if (tvSub != null && !dragActive) {
             tvSub.setText(baseSubtitle);
         }
     }
@@ -481,13 +725,21 @@ public final class CallOverlayBanner {
         handler.removeCallbacks(hideGuideRunnable);
         cancelWindowYAnim();
         stopArrowBounce();
+        unregisterConfigListener();
         dismissing = false;
+        connectedMode = false;
+        dragActive = false;
         View view = overlayView;
         overlayView = null;
         bannerCard = null;
         windowLp = null;
         tvCaller = null;
         tvSub = null;
+        ringActionsGroup = null;
+        connectedActionsGroup = null;
+        btnBannerSpeaker = null;
+        icBannerSpeaker = null;
+        tvGuideUpLabel = null;
         swipeGuide = null;
         arrowUp = null;
         arrowDown = null;

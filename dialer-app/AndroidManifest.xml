@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.poco.livevoicemail"
-    android:versionCode="4"
-    android:versionName="1.1.1">
+    android:versionCode="5"
+    android:versionName="1.1.2">
 
     <uses-sdk
         android:minSdkVersion="34"
@@ -72,9 +72,11 @@
 
         <activity
             android:name=".InCallActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
             android:taskAffinity="com.poco.livevoicemail.incall"

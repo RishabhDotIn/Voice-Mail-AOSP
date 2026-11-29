@@ -26,7 +26,8 @@
 
     <style name="InCallTheme" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowAnimationStyle">@style/InCallWindowAnim</item>
-        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowShowWallpaper">true</item>
         <item name="android:windowBackground">@drawable/bg_incall_glass_window</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:windowBlurBehindEnabled">true</item>

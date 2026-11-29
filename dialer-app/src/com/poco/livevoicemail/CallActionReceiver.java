@@ -24,10 +24,11 @@ public class CallActionReceiver extends BroadcastReceiver {
             return;
         }
         CallSessionManager mgr = CallSessionManager.getInstance();
+        mgr.init(context.getApplicationContext());
         switch (intent.getAction()) {
             case ACTION_ANSWER:
                 mgr.answerNormally();
-                openInCallUi(context);
+                mgr.launchInCallUi(false);
                 break;
             case ACTION_DECLINE:
                 mgr.declineOrDisconnect();
@@ -37,7 +38,7 @@ public class CallActionReceiver extends BroadcastReceiver {
                 break;
             case ACTION_JOIN_CALL:
                 mgr.joinCall();
-                openInCallUi(context);
+                mgr.launchInCallUi(false);
                 break;
             case ACTION_CALLBACK_NUMBER:
                 clearMissedCalls(context);
@@ -93,11 +94,5 @@ public class CallActionReceiver extends BroadcastReceiver {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Throwable ignored) {
         }
-    }
-
-    private static void openInCallUi(Context context) {
-        Intent ui = new Intent(context, InCallActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        context.startActivity(ui);
     }
 }

@@ -49,8 +49,15 @@ public class LiveInCallService extends InCallService {
 
     public void showIncomingNotification(String displayName, String number,
                                          boolean useFullScreen, boolean quietUpdate) {
+        showIncomingNotification(displayName, number, useFullScreen, quietUpdate, !useFullScreen);
+    }
+
+    public void showIncomingNotification(String displayName, String number,
+                                         boolean useFullScreen, boolean quietUpdate,
+                                         boolean suppressHeadsUp) {
         Notification notification = VoicemailNotificationHelper
-                .buildIncomingNotification(this, displayName, number, useFullScreen, quietUpdate);
+                .buildIncomingNotification(this, displayName, number,
+                        useFullScreen, quietUpdate, suppressHeadsUp);
         startForeground(
                 VoicemailNotificationHelper.NOTIFICATION_ID_CALL,
                 notification,

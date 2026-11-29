@@ -94,6 +94,7 @@ public class InCallActivity extends Activity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -472,6 +473,7 @@ public class InCallActivity extends Activity
     protected void onStart() {
         super.onStart();
         CallSessionManager mgr = CallSessionManager.getInstance();
+        mgr.dismissBannerOverlay();
         mgr.addListener(this);
         mgr.addWaveListener(this);
         mgr.refreshProximityState();
