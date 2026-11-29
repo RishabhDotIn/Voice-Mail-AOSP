@@ -1,6 +1,6 @@
-# Phone — On-Device Live Voicemail & Custom Dialer (`peridot`)
+# Phone — On-Device Live Voicemail & Custom Dialer
 
-A lightweight, pure-Java custom Android Dialer with **on-device Live Voicemail**, built for **POCO F6 (`peridot`)** running Infinity-X / AOSP (Android 14–17).
+A lightweight, pure-Java custom Android Dialer with **on-device Live Voicemail** for **Android 14–17 (AOSP / Custom ROMs)**, tested and verified on **POCO F6 (`peridot`, Snapdragon 8s Gen 3 · Infinity-X / AOSP)**.
 
 Screens incoming calls completely in the background using **Qualcomm PAL uplink injection (`PAL_STREAM_VOICE_CALL_MUSIC`)** + **`VOICE_DOWNLINK` audio capture** piped directly to **`SpeechRecognizer`** — **zero microphone usage**, **zero cloud servers**, and **zero carrier voicemail fees**.
 
@@ -21,9 +21,27 @@ Screens incoming calls completely in the background using **Qualcomm PAL uplink 
 
 ---
 
+## Device Compatibility
+
+> **Tested Reference Device:** Built and verified end-to-end on **POCO F6 (`peridot`, Snapdragon 8s Gen 3)** running Infinity-X / AOSP. It is **not exclusive to `peridot`** — feature support across Android devices is broken down below:
+
+| Capability | Supported Devices & Requirements | Access Needed |
+| --- | --- | --- |
+| **Core Dialer, Floating Call Banner, In-Call UI & Contacts** | Any **Android 14+** (`minSdk 34`) phone | Standard permissions only (No root) |
+| **Two-Way Call Recording (`VOICE_CALL` / `VOICE_DOWNLINK`)** | Most **Android 14+** phones (Qualcomm, MediaTek, Exynos, Tensor) where the audio HAL permits privileged `AudioRecord` (`CAPTURE_AUDIO_OUTPUT`) during `MODE_IN_CALL` | Root (`su`) *or* ROM `priv-app` |
+| **On-Device Live Voicemail (Uplink Greeting + Screening)** | Modern **ARM64 Qualcomm Snapdragon** devices using **Qualcomm PAL (AudioReach)** (`/vendor/lib64/libpalclient.so` with `PAL_STREAM_VOICE_CALL_MUSIC` and `SIM_CALL_DL_MUTE`) | Root (`su`) *or* ROM `priv-app` |
+
+### What is Qualcomm PAL & Why Does Live Voicemail Use It?
+- **PAL (Platform Audio Layer)** is Qualcomm's vendor audio framework inside `/vendor` (introduced with Qualcomm **AudioReach** on newer Snapdragon SoCs, exposing `/vendor/lib64/libpalclient.so`).
+- Standard Android playback APIs (`AudioTrack`) cannot inject sound into a cellular call's TX line. Instead, `poco-pal-greeting` (`native-pal/pal_greeting.c`, compiled for `arm64-v8a`) opens **`PAL_STREAM_VOICE_CALL_MUSIC`** on **`PAL_DEVICE_NONE`**, routing `.pcm` greetings directly into the active telephony TX DSP mixer with the phone mic muted and no speaker output.
+- **Not supported for Live Voicemail greeting injection:** MediaTek, Samsung Exynos, Google Tensor, Kirin, and legacy pre-PAL Qualcomm HAL phones do not include `/vendor/lib64/libpalclient.so` (standard calling works normally; call recording still works where the ROM/HAL allows `VOICE_CALL` or `VOICE_DOWNLINK`).
+- **Non-root note:** Android 14+ restricts `VOICE_CALL` and `VOICE_DOWNLINK` (`CAPTURE_AUDIO_OUTPUT`) to privileged system apps or `su` / shell contexts, so unrooted stock users must integrate the app into a Custom ROM as a `priv-app` (see [Custom ROM guide](#how-to-add-this-in-a-custom-rom-no-root-required)) for call recording and Live Voicemail.
+
+---
+
 ## Basic Setup (Rooted Users)
 
-> **Device note:** Built & verified on **POCO F6 (`peridot`, Snapdragon 8s Gen 3)** where `/vendor/lib64/libpalclient.so` exposes Qualcomm PAL `PAL_STREAM_VOICE_CALL_MUSIC` (`48 kHz` stereo S16_LE).
+> **Device note:** Built for **ARM64 Qualcomm PAL (AudioReach)** devices on Android 14+ and **tested on POCO F6 (`peridot`, Snapdragon 8s Gen 3)** where `/vendor/lib64/libpalclient.so` exposes `PAL_STREAM_VOICE_CALL_MUSIC` (`48 kHz` stereo S16_LE). Standard Dialer and `VOICE_CALL` / `VOICE_DOWNLINK` recording features work more broadly across Android 14+ devices.
 
 1. Download **`Dialer-Voice-Mail-AOSP.apk`** from [GitHub Releases](https://github.com/RishabhDotIn/Voice-Mail-AOSP/releases) (or [`release/Dialer-Voice-Mail-AOSP.apk`](release/Dialer-Voice-Mail-AOSP.apk)).
 2. Install and open **Phone**.
