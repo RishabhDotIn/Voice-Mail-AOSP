@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_primary">#000000</color>
-    <color name="bg_surface">#1C1C1E</color>
-    <color name="bg_surface_elevated">#2C2C2E</color>
-    <color name="bg_tab_bar">#111113</color>
-    <color name="bg_card">#1C1C1E</color>
-    <color name="bg_card_elevated">#2C2C2E</color>
+    <color name="bg_primary">#030509</color>
+    <color name="bg_surface">#8C171B24</color>
+    <color name="bg_surface_elevated">#A6242A36</color>
+    <color name="bg_tab_bar">#D4121620</color>
+    <color name="bg_card">#80161A23</color>
+    <color name="bg_card_elevated">#9E222834</color>
 
     <color name="text_primary">#FFFFFF</color>
-    <color name="text_secondary">#8E8E93</color>
-    <color name="text_tertiary">#636366</color>
+    <color name="text_secondary">#A4AAB8</color>
+    <color name="text_tertiary">#6F7685</color>
 
     <color name="ios_blue">#0A84FF</color>
     <color name="ios_green">#30D158</color>
@@ -25,8 +25,11 @@
     <color name="accent_purple">#BF5AF2</color>
     <color name="accent_amber">#FF9F0A</color>
 
-    <color name="divider">#242426</color>
-    <color name="glass_fill">#2BFFFFFF</color>
-    <color name="glass_stroke">#26FFFFFF</color>
-    <color name="glass_card_bg">#3812161E</color>
+    <color name="divider">#28FFFFFF</color>
+    <color name="glass_fill">#24FFFFFF</color>
+    <color name="glass_stroke">#38FFFFFF</color>
+    <color name="glass_stroke_soft">#22FFFFFF</color>
+    <color name="glass_card_bg">#7A131822</color>
+    <color name="glass_dock_bg">#CC121621</color>
+    <color name="glass_dock_pill">#36FFFFFF</color>
 </resources>

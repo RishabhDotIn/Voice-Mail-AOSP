@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="AppWindowAnim">
+        <item name="android:activityOpenEnterAnimation">@anim/ios_activity_open_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/ios_activity_open_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/ios_activity_close_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/ios_activity_close_exit</item>
+    </style>
+
     <style name="AppTheme" parent="android:Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@color/bg_primary</item>
+        <item name="android:windowAnimationStyle">@style/AppWindowAnim</item>
+        <item name="android:windowBackground">@drawable/bg_details_backdrop</item>
         <item name="android:colorBackground">@color/bg_primary</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/bg_tab_bar</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
     </style>
 
     <style name="InCallWindowAnim">
@@ -27,13 +36,11 @@
     <style name="InCallTheme" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowAnimationStyle">@style/InCallWindowAnim</item>
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowShowWallpaper">false</item>
         <item name="android:windowBackground">@drawable/bg_incall_glass_window</item>
         <item name="android:colorBackgroundCacheHint">@null</item>
-        <item name="android:windowBlurBehindEnabled">true</item>
-        <item name="android:windowBlurBehindRadius">34dp</item>
-        <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.24</item>
+        <item name="android:windowBlurBehindEnabled">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

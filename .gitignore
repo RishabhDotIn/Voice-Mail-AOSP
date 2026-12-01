@@ -3,6 +3,7 @@ dialer-app/build/
 dialer-app/*.keystore
 backups/
 build-probe/
+scratch/
 *.log
 *.part
 *.tmp
