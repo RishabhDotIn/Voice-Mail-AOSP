@@ -38,10 +38,6 @@ public final class IosContextMenu {
         }
     }
 
-    private static final OvershootInterpolator CARD_SPRING = new OvershootInterpolator(1.45f);
-    private static final OvershootInterpolator MENU_SPRING = new OvershootInterpolator(1.28f);
-    private static final DecelerateInterpolator DISMISS_EASE = new DecelerateInterpolator(1.6f);
-
     private IosContextMenu() {}
 
     public static void show(Activity activity,
@@ -78,12 +74,13 @@ public final class IosContextMenu {
         previewCard.setOrientation(LinearLayout.HORIZONTAL);
         previewCard.setGravity(Gravity.CENTER_VERTICAL);
         previewCard.setPadding((int) (14 * d), (int) (12 * d), (int) (14 * d), (int) (12 * d));
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setCornerRadius(18 * d);
-        cardBg.setColor(Color.parseColor("#F01F1F24"));
-        cardBg.setStroke(Math.max(1, (int) (1f * d)), Color.parseColor("#38FFFFFF"));
+        GradientDrawable cardBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#E8222938"), Color.parseColor("#DC131823")});
+        cardBg.setCornerRadius(20 * d);
+        cardBg.setStroke(Math.max(1, (int) (1f * d)), Color.parseColor("#48FFFFFF"));
         previewCard.setBackground(cardBg);
-        previewCard.setElevation(14 * d);
+        previewCard.setElevation(18 * d);
         previewCard.setClickable(true);
 
         FrameLayout avatarBox = new FrameLayout(activity);
@@ -139,20 +136,23 @@ public final class IosContextMenu {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         menuLp.topMargin = (int) (10 * d);
         menuCard.setLayoutParams(menuLp);
-        GradientDrawable menuBg = new GradientDrawable();
-        menuBg.setCornerRadius(16 * d);
-        menuBg.setColor(Color.parseColor("#EC1A1A1F"));
-        menuBg.setStroke(Math.max(1, (int) (0.8f * d)), Color.parseColor("#2BFFFFFF"));
+        GradientDrawable menuBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.parseColor("#E61D2432"), Color.parseColor("#DC11151F")});
+        menuBg.setCornerRadius(18 * d);
+        menuBg.setStroke(Math.max(1, (int) (1f * d)), Color.parseColor("#3EFFFFFF"));
         menuCard.setBackground(menuBg);
-        menuCard.setElevation(16 * d);
+        menuCard.setElevation(18 * d);
         menuCard.setClickable(true);
 
         final Runnable dismissWithAnim = () -> {
             previewCard.animate().cancel();
             menuCard.animate().cancel();
-            backdrop.animate().alpha(0f).setDuration(140L).setInterpolator(DISMISS_EASE).start();
-            previewCard.animate().scaleX(0.92f).scaleY(0.92f).alpha(0f).setDuration(130L).setInterpolator(DISMISS_EASE).start();
-            menuCard.animate().scaleX(0.88f).scaleY(0.80f).alpha(0f).setDuration(130L).setInterpolator(DISMISS_EASE)
+            backdrop.animate().alpha(0f).setDuration(155L).setInterpolator(UiMotion.exitEase()).start();
+            previewCard.animate().withLayer().scaleX(0.92f).scaleY(0.92f).alpha(0f)
+                    .setDuration(150L).setInterpolator(UiMotion.exitEase()).start();
+            menuCard.animate().withLayer().scaleX(0.90f).scaleY(0.84f).alpha(0f)
+                    .setDuration(155L).setInterpolator(UiMotion.exitEase())
                     .withEndAction(() -> {
                         try {
                             if (dialog.isShowing()) {
@@ -256,17 +256,19 @@ public final class IosContextMenu {
         menuCard.post(() -> {
             menuCard.setPivotX(menuCard.getWidth() * 0.5f);
             menuCard.setPivotY(0f);
-            backdrop.animate().alpha(1f).setDuration(180L).start();
+            backdrop.animate().alpha(1f).setDuration(185L).setInterpolator(UiMotion.fluidEase()).start();
             previewCard.animate()
+                    .withLayer()
                     .alpha(1f).scaleX(1f).scaleY(1f)
-                    .setDuration(250L)
-                    .setInterpolator(CARD_SPRING)
+                    .setDuration(265L)
+                    .setInterpolator(UiMotion.springRelease())
                     .start();
             menuCard.animate()
+                    .withLayer()
                     .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                    .setStartDelay(30L)
-                    .setDuration(285L)
-                    .setInterpolator(MENU_SPRING)
+                    .setStartDelay(24L)
+                    .setDuration(295L)
+                    .setInterpolator(UiMotion.springRelease())
                     .start();
         });
     }
