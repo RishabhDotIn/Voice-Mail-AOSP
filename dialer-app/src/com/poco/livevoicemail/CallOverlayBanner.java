@@ -60,12 +60,15 @@ public final class CallOverlayBanner {
 
     private TextView tvCaller;
     private TextView tvSub;
+    private TextView tvAvatar;
+    private ImageView ivAvatar;
     private View ringActionsGroup;
     private View connectedActionsGroup;
     private FrameLayout btnBannerSpeaker;
     private ImageView icBannerSpeaker;
     private TextView tvGuideUpLabel;
     private String baseSubtitle = "cellular call";
+    private String currentPhotoUri = "";
 
     private View swipeGuide;
     private TextView arrowUp;
@@ -198,13 +201,17 @@ public final class CallOverlayBanner {
     }
 
     public void show(Context serviceContext, String callerTitle, String subtitle) {
+        show(serviceContext, callerTitle, subtitle, "");
+    }
+
+    public void show(Context serviceContext, String callerTitle, String subtitle, String photoUri) {
         if (serviceContext == null || !Settings.canDrawOverlays(serviceContext)) {
             return;
         }
         if (overlayView != null) {
             connectedMode = false;
             applyModeControlsVisibility(false);
-            update(callerTitle, subtitle);
+            update(callerTitle, subtitle, photoUri);
             return;
         }
         try {
@@ -232,6 +239,8 @@ public final class CallOverlayBanner {
             bannerCard = content.findViewById(R.id.banner_card);
             tvCaller = content.findViewById(R.id.tv_banner_caller);
             tvSub = content.findViewById(R.id.tv_banner_sub);
+            tvAvatar = content.findViewById(R.id.tv_banner_avatar);
+            ivAvatar = content.findViewById(R.id.iv_banner_avatar);
             ringActionsGroup = content.findViewById(R.id.banner_ring_actions);
             connectedActionsGroup = content.findViewById(R.id.banner_connected_actions);
             btnBannerSpeaker = content.findViewById(R.id.btn_banner_speaker);
@@ -283,20 +292,19 @@ public final class CallOverlayBanner {
                     WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                            | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT
             );
             windowLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
             recomputeLayoutParams(false);
 
             applyModeControlsVisibility(false);
-            update(callerTitle, subtitle);
+            update(callerTitle, subtitle, photoUri);
 
             container.setAlpha(0f);
-            container.setScaleX(0.80f);
-            container.setScaleY(0.72f);
-            container.setTranslationY(-34f * density);
+            container.setScaleX(0.84f);
+            container.setScaleY(0.76f);
+            container.setTranslationY(-28f * density);
             windowManager.addView(container, windowLp);
             overlayView = container;
             registerConfigListener(winCtx);
@@ -309,8 +317,8 @@ public final class CallOverlayBanner {
                         .scaleX(1f)
                         .scaleY(1f)
                         .translationY(0f)
-                        .setDuration(320L)
-                        .setInterpolator(MORPH_EASE)
+                        .setDuration(330L)
+                        .setInterpolator(UiMotion.springRelease())
                         .start();
             });
         } catch (Throwable ignored) {
@@ -322,8 +330,13 @@ public final class CallOverlayBanner {
 
     public void enterConnectedMode(Context serviceContext, String callerTitle,
                                    String subtitle, CallAudioState audioState) {
+        enterConnectedMode(serviceContext, callerTitle, subtitle, currentPhotoUri, audioState);
+    }
+
+    public void enterConnectedMode(Context serviceContext, String callerTitle,
+                                   String subtitle, String photoUri, CallAudioState audioState) {
         if (overlayView == null) {
-            show(serviceContext, callerTitle, subtitle);
+            show(serviceContext, callerTitle, subtitle, photoUri);
             if (overlayView == null) {
                 return;
             }
@@ -334,16 +347,21 @@ public final class CallOverlayBanner {
         lastTapMs = 0L;
         hideSwipeGuide();
         applyModeControlsVisibility(true);
-        updateConnectedState(callerTitle, subtitle, audioState);
+        updateConnectedState(callerTitle, subtitle, photoUri, audioState);
     }
 
     public void updateConnectedState(String callerTitle, String subtitle, CallAudioState audioState) {
+        updateConnectedState(callerTitle, subtitle, currentPhotoUri, audioState);
+    }
+
+    public void updateConnectedState(String callerTitle, String subtitle,
+                                     String photoUri, CallAudioState audioState) {
         if (!connectedMode) {
-            update(callerTitle, subtitle);
+            update(callerTitle, subtitle, photoUri);
             return;
         }
         recomputeLayoutParamsIfMetricsChanged();
-        update(callerTitle, subtitle);
+        update(callerTitle, subtitle, photoUri);
         if (btnBannerSpeaker != null && icBannerSpeaker != null) {
             int route = audioState != null ? audioState.getRoute() : CallAudioState.ROUTE_EARPIECE;
             boolean active = (route == CallAudioState.ROUTE_SPEAKER || route == CallAudioState.ROUTE_BLUETOOTH);
@@ -711,13 +729,34 @@ public final class CallOverlayBanner {
     }
 
     public void update(String callerTitle, String subtitle) {
+        update(callerTitle, subtitle, currentPhotoUri);
+    }
+
+    public void update(String callerTitle, String subtitle, String photoUri) {
         recomputeLayoutParamsIfMetricsChanged();
+        currentPhotoUri = photoUri != null ? photoUri : "";
+        String safeTitle = (callerTitle != null && !callerTitle.isEmpty()) ? callerTitle : "Unknown Caller";
         baseSubtitle = (subtitle != null && !subtitle.isEmpty()) ? subtitle : "cellular call";
         if (tvCaller != null) {
-            tvCaller.setText(callerTitle != null && !callerTitle.isEmpty() ? callerTitle : "Unknown Caller");
+            tvCaller.setText(safeTitle);
         }
         if (tvSub != null && !dragActive) {
             tvSub.setText(baseSubtitle);
+        }
+        if (tvAvatar != null) {
+            Context avatarCtx = overlayView != null ? overlayView.getContext() : tvAvatar.getContext();
+            String initials = "#";
+            for (int i = 0; i < safeTitle.length(); i++) {
+                char c = safeTitle.charAt(i);
+                if (Character.isLetter(c)) {
+                    initials = String.valueOf(Character.toUpperCase(c));
+                    break;
+                }
+            }
+            DialerFormatters.bindAvatarView(
+                    avatarCtx, currentPhotoUri, initials,
+                    Color.parseColor("#2A0A84FF"), Color.parseColor("#78B8FF"),
+                    tvAvatar, ivAvatar);
         }
     }
 
@@ -729,12 +768,15 @@ public final class CallOverlayBanner {
         dismissing = false;
         connectedMode = false;
         dragActive = false;
+        currentPhotoUri = "";
         View view = overlayView;
         overlayView = null;
         bannerCard = null;
         windowLp = null;
         tvCaller = null;
         tvSub = null;
+        tvAvatar = null;
+        ivAvatar = null;
         ringActionsGroup = null;
         connectedActionsGroup = null;
         btnBannerSpeaker = null;

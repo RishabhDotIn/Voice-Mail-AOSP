@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -37,6 +38,12 @@ public class SlideToAnswerView extends View {
     private ValueAnimator shimmerAnimator;
     private ValueAnimator snapAnimator;
     private OnSlideAnsweredListener listener;
+    private LinearGradient cachedShimmerShader;
+    private final Matrix shimmerMatrix = new Matrix();
+    private int cachedShaderWidth = -1;
+    private float cachedTextSpan = 0f;
+    private float cachedTextCenterX = 0f;
+    private float cachedTextBaseline = 0f;
 
     private float density;
     private float shimmerFraction = 0f;
@@ -60,18 +67,18 @@ public class SlideToAnswerView extends View {
         density = context.getResources().getDisplayMetrics().density;
 
         trackPaint.setStyle(Paint.Style.FILL);
-        trackPaint.setColor(Color.parseColor("#54121419"));
+        trackPaint.setColor(Color.parseColor("#62141B29"));
 
         borderPaint.setStyle(Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(1.1f * density);
-        borderPaint.setColor(Color.parseColor("#38FFFFFF"));
+        borderPaint.setStrokeWidth(1.2f * density);
+        borderPaint.setColor(Color.parseColor("#54FFFFFF"));
 
         thumbPaint.setStyle(Paint.Style.FILL);
         thumbPaint.setColor(Color.parseColor("#30D158"));
 
         thumbHighlightPaint.setStyle(Paint.Style.STROKE);
-        thumbHighlightPaint.setStrokeWidth(1f * density);
-        thumbHighlightPaint.setColor(Color.parseColor("#44FFFFFF"));
+        thumbHighlightPaint.setStrokeWidth(1.2f * density);
+        thumbHighlightPaint.setColor(Color.parseColor("#66FFFFFF"));
 
         labelPaint.setTextSize(17.5f * getResources().getDisplayMetrics().scaledDensity);
         labelPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
@@ -181,30 +188,34 @@ public class SlideToAnswerView extends View {
         canvas.drawRoundRect(trackRect, radius, radius, trackPaint);
         canvas.drawRoundRect(trackRect, radius, radius, borderPaint);
 
-        // Shimmering "slide to answer" label
+        // Shimmering "slide to answer" label (zero allocations per frame)
         float labelAlpha = Math.max(0f, 1f - slideProgress * 2.1f);
         if (labelAlpha > 0.02f) {
-            float textCenterX = w * 0.5f + 16f * density;
-            Paint.FontMetrics fm = labelPaint.getFontMetrics();
-            float textBaseline = h * 0.5f - (fm.ascent + fm.descent) * 0.5f;
-
-            float textWidth = labelPaint.measureText("slide to answer");
-            float gradStart = textCenterX - textWidth * 0.65f;
-            float gradEnd = textCenterX + textWidth * 0.65f;
-            float span = Math.max(40f, gradEnd - gradStart);
-            float center = gradStart + shimmerFraction * span;
-
-            int dimWhite = Color.argb((int) (135 * labelAlpha), 255, 255, 255);
-            int brightWhite = Color.argb((int) (255 * labelAlpha), 255, 255, 255);
-            LinearGradient lg = new LinearGradient(
-                    center - span * 0.35f, 0f,
-                    center + span * 0.35f, 0f,
-                    new int[]{dimWhite, brightWhite, dimWhite},
-                    new float[]{0f, 0.5f, 1f},
-                    Shader.TileMode.CLAMP);
-            labelPaint.setShader(lg);
-            canvas.drawText("slide to answer", textCenterX, textBaseline, labelPaint);
+            if (cachedShimmerShader == null || cachedShaderWidth != w) {
+                cachedShaderWidth = w;
+                cachedTextCenterX = w * 0.5f + 16f * density;
+                Paint.FontMetrics fm = labelPaint.getFontMetrics();
+                cachedTextBaseline = h * 0.5f - (fm.ascent + fm.descent) * 0.5f;
+                float textWidth = labelPaint.measureText("slide to answer");
+                cachedTextSpan = Math.max(40f, textWidth * 1.3f);
+                int dimWhite = Color.argb(190, 255, 255, 255);
+                int brightWhite = Color.argb(255, 255, 255, 255);
+                cachedShimmerShader = new LinearGradient(
+                        -cachedTextSpan * 0.35f, 0f,
+                        cachedTextSpan * 0.35f, 0f,
+                        new int[]{dimWhite, brightWhite, dimWhite},
+                        new float[]{0f, 0.5f, 1f},
+                        Shader.TileMode.CLAMP);
+            }
+            float gradStart = cachedTextCenterX - cachedTextSpan * 0.5f;
+            float center = gradStart + shimmerFraction * cachedTextSpan;
+            shimmerMatrix.setTranslate(center, 0f);
+            cachedShimmerShader.setLocalMatrix(shimmerMatrix);
+            labelPaint.setAlpha((int) (255 * labelAlpha));
+            labelPaint.setShader(cachedShimmerShader);
+            canvas.drawText("slide to answer", cachedTextCenterX, cachedTextBaseline, labelPaint);
             labelPaint.setShader(null);
+            labelPaint.setAlpha(255);
         }
 
         // Green circular phone thumb
@@ -288,8 +299,8 @@ public class SlideToAnswerView extends View {
             snapAnimator.cancel();
         }
         snapAnimator = ValueAnimator.ofFloat(slideProgress, target);
-        snapAnimator.setDuration(fireCallback ? 130L : 260L);
-        snapAnimator.setInterpolator(fireCallback ? new LinearInterpolator() : new OvershootInterpolator(0.9f));
+        snapAnimator.setDuration(fireCallback ? 120L : 290L);
+        snapAnimator.setInterpolator(fireCallback ? UiMotion.fluidEase() : UiMotion.springRelease());
         snapAnimator.addUpdateListener(anim -> {
             slideProgress = Math.max(0f, Math.min(1f, (float) anim.getAnimatedValue()));
             invalidate();

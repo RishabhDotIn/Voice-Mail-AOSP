@@ -7,14 +7,16 @@ import android.app.PendingIntent;
 import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.Icon;
 
 public final class VoicemailNotificationHelper {
     private static final String LEGACY_CHANNEL_INCOMING = "incoming_calls";
     public static final String CHANNEL_INCOMING_CALLS = "incoming_calls_v3";
     public static final String CHANNEL_INCOMING_SILENT = "incoming_calls_quiet_v1";
     public static final String CHANNEL_ONGOING_CALLS = "ongoing_calls_v2";
-    public static final String CHANNEL_VM_SCREENING = "voicemail_screening_v2";
+    public static final String CHANNEL_VM_SCREENING = "voicemail_screening_v3";
     public static final String CHANNEL_MISSED_CALLS = "missed_calls_v1";
     public static final String CHANNEL_VOICEMAILS = "new_voicemails_v2";
     public static final int NOTIFICATION_ID_CALL = 1001;
@@ -32,6 +34,7 @@ public final class VoicemailNotificationHelper {
             nm.deleteNotificationChannel(LEGACY_CHANNEL_INCOMING);
             nm.deleteNotificationChannel("incoming_calls_v2");
             nm.deleteNotificationChannel("ongoing_calls");
+            nm.deleteNotificationChannel("voicemail_screening_v2");
             nm.deleteNotificationChannel("new_voicemails_v1");
         } catch (Exception ignored) {
         }
@@ -80,7 +83,7 @@ public final class VoicemailNotificationHelper {
                 NotificationManager.IMPORTANCE_LOW
         );
         vmScreening.setDescription("Quiet background Live Voicemail status");
-        vmScreening.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+        vmScreening.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         vmScreening.setSound(null, null);
         vmScreening.enableVibration(false);
         vmScreening.setShowBadge(false);
@@ -124,6 +127,13 @@ public final class VoicemailNotificationHelper {
     public static Notification buildIncomingNotification(Context context, String displayName,
                                                          String number, boolean useFullScreen,
                                                          boolean quietUpdate, boolean suppressHeadsUp) {
+        return buildIncomingNotification(context, displayName, number, useFullScreen, quietUpdate, suppressHeadsUp, null);
+    }
+
+    public static Notification buildIncomingNotification(Context context, String displayName,
+                                                         String number, boolean useFullScreen,
+                                                         boolean quietUpdate, boolean suppressHeadsUp,
+                                                         Bitmap avatar) {
         ensureChannels(context);
         Intent openIntent = new Intent(context, InCallActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -131,7 +141,7 @@ public final class VoicemailNotificationHelper {
                 context, 10, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        PendingIntent answerPi = actionIntent(context, CallActionReceiver.ACTION_ANSWER, 11);
+        PendingIntent answerPi = inCallActivityActionIntent(context, CallActionReceiver.ACTION_ANSWER, 11);
         PendingIntent declinePi = actionIntent(context, CallActionReceiver.ACTION_DECLINE, 12);
         PendingIntent takeMsgPi = actionIntent(context, CallActionReceiver.ACTION_TAKE_MESSAGE, 13);
 
@@ -141,9 +151,10 @@ public final class VoicemailNotificationHelper {
         String subtitle = (number != null && !number.isEmpty() && !number.equals(title))
                 ? number
                 : "Incoming cellular call";
+        Icon personIcon = (avatar != null && !avatar.isRecycled()) ? Icon.createWithBitmap(avatar) : null;
 
         if (suppressHeadsUp) {
-            return new Notification.Builder(context, CHANNEL_INCOMING_SILENT)
+            Notification.Builder silentBuilder = new Notification.Builder(context, CHANNEL_INCOMING_SILENT)
                     .setSmallIcon(R.drawable.ic_call)
                     .setColor(Color.parseColor("#30D158"))
                     .setContentTitle(title)
@@ -156,14 +167,20 @@ public final class VoicemailNotificationHelper {
                     .setContentIntent(fullScreenPi)
                     .addAction(new Notification.Action.Builder(null, "Decline", declinePi).build())
                     .addAction(new Notification.Action.Builder(null, "Voicemail", takeMsgPi).build())
-                    .addAction(new Notification.Action.Builder(null, "Answer", answerPi).build())
-                    .build();
+                    .addAction(new Notification.Action.Builder(null, "Answer", answerPi).build());
+            if (avatar != null && !avatar.isRecycled()) {
+                silentBuilder.setLargeIcon(avatar);
+            }
+            return silentBuilder.build();
         }
 
-        Person caller = new Person.Builder()
+        Person.Builder callerBuilder = new Person.Builder()
                 .setName(title)
-                .setImportant(true)
-                .build();
+                .setImportant(true);
+        if (personIcon != null) {
+            callerBuilder.setIcon(personIcon);
+        }
+        Person caller = callerBuilder.build();
 
         Notification.CallStyle callStyle = Notification.CallStyle
                 .forIncomingCall(caller, declinePi, answerPi)
@@ -193,6 +210,12 @@ public final class VoicemailNotificationHelper {
 
     public static Notification buildOngoingNotification(Context context, String displayName,
                                                         String statusText, boolean inVoicemail) {
+        return buildOngoingNotification(context, displayName, statusText, inVoicemail, 0L, null);
+    }
+
+    public static Notification buildOngoingNotification(Context context, String displayName,
+                                                        String statusText, boolean inVoicemail,
+                                                        long callConnectedAtMs, Bitmap avatar) {
         ensureChannels(context);
         Intent openIntent = new Intent(context, InCallActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -202,16 +225,17 @@ public final class VoicemailNotificationHelper {
 
         PendingIntent endPi = actionIntent(context, CallActionReceiver.ACTION_DECLINE, 21);
         String title = displayName != null && !displayName.isEmpty() ? displayName : "Caller";
+        Icon personIcon = (avatar != null && !avatar.isRecycled()) ? Icon.createWithBitmap(avatar) : null;
 
         if (inVoicemail) {
-            PendingIntent joinPi = actionIntent(context, CallActionReceiver.ACTION_JOIN_CALL, 22);
+            PendingIntent joinPi = inCallActivityActionIntent(context, CallActionReceiver.ACTION_JOIN_CALL, 22);
             Intent vmTabIntent = new Intent(context, MainDialerActivity.class)
                     .putExtra(MainDialerActivity.EXTRA_OPEN_TAB, 3)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent vmTabPi = PendingIntent.getActivity(
                     context, 23, vmTabIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            return new Notification.Builder(context, CHANNEL_VM_SCREENING)
+            Notification.Builder vmBuilder = new Notification.Builder(context, CHANNEL_VM_SCREENING)
                     .setSmallIcon(R.drawable.ic_tab_voicemail)
                     .setColor(Color.parseColor("#BF5AF2"))
                     .setContentTitle("Background Voicemail · " + title)
@@ -219,23 +243,29 @@ public final class VoicemailNotificationHelper {
                     .setCategory(Notification.CATEGORY_SERVICE)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
-                    .setVisibility(Notification.VISIBILITY_SECRET)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
                     .setContentIntent(vmTabPi)
                     .addAction(new Notification.Action.Builder(null, "Join Call", joinPi).build())
-                    .addAction(new Notification.Action.Builder(null, "End", endPi).build())
-                    .build();
+                    .addAction(new Notification.Action.Builder(null, "End", endPi).build());
+            if (avatar != null && !avatar.isRecycled()) {
+                vmBuilder.setLargeIcon(avatar);
+            }
+            return vmBuilder.build();
         }
 
-        Person caller = new Person.Builder()
+        Person.Builder callerBuilder = new Person.Builder()
                 .setName(title)
-                .setImportant(true)
-                .build();
+                .setImportant(true);
+        if (personIcon != null) {
+            callerBuilder.setIcon(personIcon);
+        }
+        Person caller = callerBuilder.build();
 
         Notification.CallStyle callStyle = Notification.CallStyle
                 .forOngoingCall(caller, endPi)
                 .setDeclineButtonColorHint(Color.parseColor("#FF3B30"));
 
-        return new Notification.Builder(context, CHANNEL_ONGOING_CALLS)
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_ONGOING_CALLS)
                 .setSmallIcon(R.drawable.ic_call)
                 .setColor(Color.parseColor("#30D158"))
                 .setContentTitle(displayName != null && !displayName.isEmpty() ? displayName : "Active Call")
@@ -245,8 +275,13 @@ public final class VoicemailNotificationHelper {
                 .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(openPi)
-                .setStyle(callStyle)
-                .build();
+                .setStyle(callStyle);
+        if (callConnectedAtMs > 0L) {
+            builder.setWhen(callConnectedAtMs)
+                    .setShowWhen(true)
+                    .setUsesChronometer(true);
+        }
+        return builder.build();
     }
 
     public static void showMissedCallNotification(Context context, int count, String rawNumber) {
@@ -294,8 +329,12 @@ public final class VoicemailNotificationHelper {
         if (!number.isEmpty()) {
             PendingIntent callbackPi = actionIntentWithNumber(
                     context, CallActionReceiver.ACTION_CALLBACK_NUMBER, number, 31);
-            PendingIntent smsPi = actionIntentWithNumber(
-                    context, CallActionReceiver.ACTION_SMS_NUMBER, number, 32);
+            Intent smsOpen = new Intent(context, MainDialerActivity.class)
+                    .putExtra(MainDialerActivity.EXTRA_SMS_NUMBER, number)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent smsPi = PendingIntent.getActivity(
+                    context, 32, smsOpen,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             builder.addAction(new Notification.Action.Builder(null, "Call Back", callbackPi).build());
             builder.addAction(new Notification.Action.Builder(null, "Message", smsPi).build());
         }
@@ -364,6 +403,15 @@ public final class VoicemailNotificationHelper {
     private static PendingIntent actionIntent(Context context, String action, int requestCode) {
         Intent intent = new Intent(context, CallActionReceiver.class).setAction(action);
         return PendingIntent.getBroadcast(
+                context, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static PendingIntent inCallActivityActionIntent(Context context, String action, int requestCode) {
+        Intent intent = new Intent(context, InCallActivity.class)
+                .setAction(action)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(
                 context, requestCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

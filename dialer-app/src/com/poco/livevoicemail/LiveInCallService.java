@@ -3,6 +3,7 @@ package com.poco.livevoicemail;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.telecom.Call;
 import android.telecom.CallAudioState;
 import android.telecom.InCallService;
@@ -55,9 +56,15 @@ public class LiveInCallService extends InCallService {
     public void showIncomingNotification(String displayName, String number,
                                          boolean useFullScreen, boolean quietUpdate,
                                          boolean suppressHeadsUp) {
+        showIncomingNotification(displayName, number, useFullScreen, quietUpdate, suppressHeadsUp, null);
+    }
+
+    public void showIncomingNotification(String displayName, String number,
+                                         boolean useFullScreen, boolean quietUpdate,
+                                         boolean suppressHeadsUp, Bitmap avatar) {
         Notification notification = VoicemailNotificationHelper
                 .buildIncomingNotification(this, displayName, number,
-                        useFullScreen, quietUpdate, suppressHeadsUp);
+                        useFullScreen, quietUpdate, suppressHeadsUp, avatar);
         startForeground(
                 VoicemailNotificationHelper.NOTIFICATION_ID_CALL,
                 notification,
@@ -66,8 +73,13 @@ public class LiveInCallService extends InCallService {
     }
 
     public void showOngoingNotification(String displayName, String statusText, boolean inVoicemail) {
+        showOngoingNotification(displayName, statusText, inVoicemail, 0L, null);
+    }
+
+    public void showOngoingNotification(String displayName, String statusText, boolean inVoicemail,
+                                        long callConnectedAtMs, Bitmap avatar) {
         Notification notification = VoicemailNotificationHelper
-                .buildOngoingNotification(this, displayName, statusText, inVoicemail);
+                .buildOngoingNotification(this, displayName, statusText, inVoicemail, callConnectedAtMs, avatar);
         startForeground(
                 VoicemailNotificationHelper.NOTIFICATION_ID_CALL,
                 notification,
