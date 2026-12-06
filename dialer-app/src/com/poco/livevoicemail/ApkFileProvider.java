@@ -23,6 +23,15 @@ public final class ApkFileProvider extends ContentProvider {
                 .build();
     }
 
+    public static Uri getUriForAudioFile(File wavFile, boolean isCallRecording) {
+        return new Uri.Builder()
+                .scheme("content")
+                .authority(AUTHORITY)
+                .appendPath(isCallRecording ? "recordings" : "voicemails")
+                .appendPath(wavFile.getName())
+                .build();
+    }
+
     @Override
     public boolean onCreate() {
         return true;
@@ -33,17 +42,27 @@ public final class ApkFileProvider extends ContentProvider {
             throw new FileNotFoundException("Invalid context or URI");
         }
         java.util.List<String> segs = uri.getPathSegments();
-        if (segs == null || segs.size() != 2 || !"updates".equals(segs.get(0))) {
+        if (segs == null || segs.size() != 2) {
             throw new FileNotFoundException("Unsupported path");
         }
+        String bucket = segs.get(0);
         String name = segs.get(1);
         if (name == null || name.isEmpty() || name.contains("..") || name.contains("/") || name.contains("\\")) {
             throw new FileNotFoundException("Invalid file name");
         }
-        File updatesDir = new File(getContext().getCacheDir(), "updates");
-        File target = new File(updatesDir, name);
+        File baseDir;
+        if ("updates".equals(bucket)) {
+            baseDir = new File(getContext().getCacheDir(), "updates");
+        } else if ("voicemails".equals(bucket)) {
+            baseDir = VoicemailStore.getVoicemailDir(getContext());
+        } else if ("recordings".equals(bucket)) {
+            baseDir = VoicemailStore.getRecordingsDir(getContext());
+        } else {
+            throw new FileNotFoundException("Unsupported bucket");
+        }
+        File target = new File(baseDir, name);
         try {
-            String dirCanon = updatesDir.getCanonicalPath() + File.separator;
+            String dirCanon = baseDir.getCanonicalPath() + File.separator;
             String fileCanon = target.getCanonicalPath();
             if (!fileCanon.startsWith(dirCanon) || !target.isFile()) {
                 throw new FileNotFoundException("File not found");
@@ -56,6 +75,16 @@ public final class ApkFileProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        String last = uri != null ? uri.getLastPathSegment() : null;
+        if (last != null) {
+            String lower = last.toLowerCase(java.util.Locale.ROOT);
+            if (lower.endsWith(".wav")) {
+                return "audio/wav";
+            }
+            if (lower.endsWith(".txt")) {
+                return "text/plain";
+            }
+        }
         return "application/vnd.android.package-archive";
     }
 

@@ -62,11 +62,86 @@ public final class GreetingManager {
     };
 
     private static final Object PREVIEW_LOCK = new Object();
+    private static final String PREFS_CALLER_GREETINGS = "live_voicemail_caller_greetings";
     private static volatile Thread previewThread;
     private static volatile AudioTrack previewTrack;
     private static volatile boolean previewCancelled;
 
     private GreetingManager() {
+    }
+
+    public static String getCallerGreetingId(Context context, String number) {
+        if (context == null || number == null) {
+            return "";
+        }
+        String key = LiveVoicemailApp.normalizeNumberKey(number);
+        if (key.isEmpty()) {
+            return "";
+        }
+        return context.getSharedPreferences(PREFS_CALLER_GREETINGS, Context.MODE_PRIVATE)
+                .getString(key, "");
+    }
+
+    public static void setCallerGreetingId(Context context, String number, String presetId) {
+        if (context == null || number == null) {
+            return;
+        }
+        String key = LiveVoicemailApp.normalizeNumberKey(number);
+        if (key.isEmpty()) {
+            return;
+        }
+        android.content.SharedPreferences.Editor ed =
+                context.getSharedPreferences(PREFS_CALLER_GREETINGS, Context.MODE_PRIVATE).edit();
+        if (presetId == null || presetId.trim().isEmpty() || PROFILE_DEFAULT.equals(presetId)) {
+            ed.remove(key);
+        } else {
+            ed.putString(key, presetId.trim());
+        }
+        ed.apply();
+    }
+
+    public static String getCallerGreetingLabel(Context context, String number) {
+        String id = getCallerGreetingId(context, number);
+        if (id.isEmpty()) {
+            return "Global Default";
+        }
+        Preset p = findPreset(id);
+        return p != null ? p.title : "Global Default";
+    }
+
+    /**
+     * Resolves a caller-specific spliced PCM greeting if configured for {@code number},
+     * caching the synthesized preset PCM under filesDir/greetings, or falls back to the
+     * global active greeting.
+     */
+    public static String getGreetingPcmPathForCaller(Context context, String number) {
+        if (context == null) {
+            return LiveVoicemailApp.DEFAULT_GREETING_PCM;
+        }
+        String customId = getCallerGreetingId(context, number);
+        if (!customId.isEmpty()) {
+            Preset preset = findPreset(customId);
+            if (preset != null) {
+                File dir = new File(context.getFilesDir(), "greetings");
+                if (dir.exists() || dir.mkdirs()) {
+                    File presetFile = new File(dir, "preset_" + preset.id + ".pcm");
+                    if (!presetFile.exists() || presetFile.length() < 32000L) {
+                        byte[] pcm = buildPresetPcm(context, preset);
+                        if (pcm != null && pcm.length >= 32000) {
+                            try (FileOutputStream fos = new FileOutputStream(presetFile)) {
+                                fos.write(pcm);
+                                fos.flush();
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                    if (presetFile.exists() && presetFile.length() >= 32000L) {
+                        return presetFile.getAbsolutePath();
+                    }
+                }
+            }
+        }
+        return LiveVoicemailApp.getGreetingPcmPath(context);
     }
 
     public static Preset findPreset(String id) {

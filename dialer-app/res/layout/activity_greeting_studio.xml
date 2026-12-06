@@ -3,7 +3,7 @@
     android:id="@+id/greeting_studio_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_primary"
+    android:background="@drawable/bg_details_backdrop"
     android:orientation="vertical">
 
     <!-- Top Navigation Bar -->
@@ -135,7 +135,7 @@
                         android:stateListAnimator="@null"
                         android:text="Switch to Default"
                         android:textAllCaps="false"
-                        android:textColor="@color/ios_red"
+                        android:textColor="#FFFFFF"
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -272,7 +272,7 @@
                         android:stateListAnimator="@null"
                         android:text="Use Typed Voice"
                         android:textAllCaps="false"
-                        android:textColor="@color/ios_blue"
+                        android:textColor="#FFFFFF"
                         android:textSize="13sp"
                         android:textStyle="bold" />
 
@@ -285,7 +285,7 @@
                         android:stateListAnimator="@null"
                         android:text="Record Middle (5s)"
                         android:textAllCaps="false"
-                        android:textColor="@color/ios_purple"
+                        android:textColor="#FFFFFF"
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>

@@ -251,7 +251,9 @@ public class GreetingStudioActivity extends Activity {
     }
 
     private void wireActions() {
-        findViewById(R.id.btn_studio_back).setOnClickListener(v -> finish());
+        View backBtn = findViewById(R.id.btn_studio_back);
+        UiMotion.attachIosPressSpring(backBtn, 0.90f, true);
+        backBtn.setOnClickListener(v -> finish());
         UiMotion.attachIosPressSpring(btnRemoveTimer, 0.96f, true);
         UiMotion.attachIosPressSpring(btnSwitchDefault, 0.96f, true);
         UiMotion.attachIosPressSpring(btnCustomTts, 0.96f, true);
