@@ -2,7 +2,7 @@ package com.poco.livevoicemail;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -248,6 +248,10 @@ public final class DialerFormatters {
     }
 
     public static void placeCall(Activity activity, String rawNumber) {
+        placeCall(activity, rawNumber, null);
+    }
+
+    public static void placeCall(Activity activity, String rawNumber, PhoneAccountHandle preferredHandle) {
         if (activity == null) {
             return;
         }
@@ -261,22 +265,225 @@ public final class DialerFormatters {
             Toast.makeText(activity, "Grant Phone permission in Settings", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (preferredHandle != null) {
+            dispatchCall(activity, trimmed, preferredHandle);
+            return;
+        }
         List<SimAccount> sims = getActiveSims(activity);
         if (sims.size() >= 2) {
             String[] labels = new String[sims.size()];
             for (int i = 0; i < sims.size(); i++) {
                 labels[i] = sims.get(i).shortLabel;
             }
-            new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Call " + formatPhoneDisplay(trimmed))
-                    .setItems(labels, (d, which) ->
-                            dispatchCall(activity, trimmed, sims.get(which).handle))
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            LiquidGlassDialog.showChoices(
+                    activity,
+                    "Call " + formatPhoneDisplay(trimmed),
+                    "Choose SIM line",
+                    labels,
+                    which -> dispatchCall(activity, trimmed, sims.get(which).handle),
+                    "Cancel");
             return;
         }
         PhoneAccountHandle onlyHandle = sims.size() == 1 ? sims.get(0).handle : null;
         dispatchCall(activity, trimmed, onlyHandle);
+    }
+
+    public static void shareAudioEntry(Context context, VoicemailStore.VoicemailEntry entry) {
+        if (context == null || entry == null) {
+            return;
+        }
+        String kind = entry.isCallRecording ? "Call Recording" : "Voicemail";
+        String who = (entry.callerName != null && !entry.callerName.trim().isEmpty())
+                ? entry.callerName.trim()
+                : (!entry.number.isEmpty() ? formatPhoneDisplay(entry.number) : "Unknown Caller");
+        StringBuilder text = new StringBuilder(kind)
+                .append(" · ").append(who)
+                .append(" (").append(entry.formattedDuration()).append(')');
+        if (entry.transcript != null && !entry.transcript.trim().isEmpty()) {
+            text.append("\n\n").append(entry.transcript.trim());
+        }
+
+        boolean hasAudio = entry.wavFile != null && entry.wavFile.exists() && entry.wavFile.length() > 44L;
+        if (!hasAudio && (entry.transcript == null || entry.transcript.trim().isEmpty())) {
+            Toast.makeText(context, "Audio file unavailable to share", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            if (hasAudio) {
+                Uri uri = ApkFileProvider.getUriForAudioFile(entry.wavFile, entry.isCallRecording);
+                send.setType("audio/wav");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.setClipData(android.content.ClipData.newRawUri(kind + " - " + who, uri));
+                send.putExtra(Intent.EXTRA_SUBJECT, kind + " - " + who);
+                send.putExtra(Intent.EXTRA_TEXT, text.toString());
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else {
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, kind + " - " + who);
+                send.putExtra(Intent.EXTRA_TEXT, text.toString());
+            }
+            Intent chooser = Intent.createChooser(send, "Share " + kind);
+            if (!(context instanceof Activity)) {
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(chooser);
+        } catch (Exception e) {
+            Toast.makeText(context, "No app available to share", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    public static void evictContactPhotoCache(String number) {
+        if (number != null && !number.isEmpty()) {
+            String key = LiveVoicemailApp.normalizeNumberKey(number);
+            if (!key.isEmpty()) {
+                PHOTO_URI_CACHE.remove(key);
+            }
+        } else {
+            PHOTO_URI_CACHE.clear();
+        }
+        PHOTO_CACHE.evictAll();
+    }
+
+    /**
+     * Prompts the user to confirm and deletes a contact record using its Lookup URI (with a
+     * RawContacts fallback), handling runtime permission prompts via {@code onNeedPermission}.
+     */
+    public static void confirmAndDeleteContact(Activity activity,
+                                               long contactId,
+                                               String lookupKey,
+                                               String displayName,
+                                               String phoneNumber,
+                                               Runnable onNeedPermission,
+                                               Runnable onDeleted) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        if (activity.checkSelfPermission(Manifest.permission.WRITE_CONTACTS)
+                != PackageManager.PERMISSION_GRANTED) {
+            if (onNeedPermission != null) {
+                onNeedPermission.run();
+            } else {
+                Toast.makeText(activity, "Grant Contacts permission in Settings", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        String cleanLookup = lookupKey != null ? lookupKey.trim() : "";
+        if (contactId <= 0 && cleanLookup.isEmpty()) {
+            Toast.makeText(activity, "Contact record not found", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String label = (displayName != null && !displayName.trim().isEmpty())
+                ? displayName.trim() : "this contact";
+        LiquidGlassDialog.showConfirm(
+                activity,
+                "Delete Contact",
+                "Delete " + label + " from Contacts? Call history and voicemails remain untouched.",
+                "Delete",
+                true,
+                () -> {
+                    final Context appCtx = activity.getApplicationContext();
+                    LiveVoicemailApp.ioExecutor().execute(() -> {
+                        int deleted = 0;
+                        if (contactId > 0 && !cleanLookup.isEmpty()) {
+                            try {
+                                Uri lookupUri = ContactsContract.Contacts.getLookupUri(contactId, cleanLookup);
+                                if (lookupUri != null) {
+                                    deleted = appCtx.getContentResolver().delete(lookupUri, null, null);
+                                }
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        if (deleted <= 0 && contactId > 0) {
+                            try {
+                                deleted = appCtx.getContentResolver().delete(
+                                        ContactsContract.RawContacts.CONTENT_URI,
+                                        ContactsContract.RawContacts.CONTACT_ID + "=?",
+                                        new String[]{String.valueOf(contactId)});
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        evictContactPhotoCache(phoneNumber);
+                        final boolean ok = deleted > 0;
+                        MAIN.post(() -> {
+                            if (ok) {
+                                Toast.makeText(appCtx, "Contact deleted", Toast.LENGTH_SHORT).show();
+                                if (onDeleted != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                                    onDeleted.run();
+                                }
+                            } else {
+                                Toast.makeText(appCtx, "Could not delete contact", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    });
+                },
+                "Cancel");
+    }
+
+    /**
+     * Updates {@link ContactsContract.Contacts#STARRED} for an existing contact record.
+     */
+    public static void setContactStarred(Activity activity,
+                                         long contactId,
+                                         String lookupKey,
+                                         String displayName,
+                                         boolean starred,
+                                         Runnable onNeedPermission,
+                                         Runnable onUpdated) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
+        if (activity.checkSelfPermission(Manifest.permission.WRITE_CONTACTS)
+                != PackageManager.PERMISSION_GRANTED) {
+            if (onNeedPermission != null) {
+                onNeedPermission.run();
+            } else {
+                Toast.makeText(activity, "Grant Contacts permission in Settings", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        String cleanLookup = lookupKey != null ? lookupKey.trim() : "";
+        if (contactId <= 0 && cleanLookup.isEmpty()) {
+            Toast.makeText(activity, "Save contact first to favorite", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Context appCtx = activity.getApplicationContext();
+        LiveVoicemailApp.ioExecutor().execute(() -> {
+            int updated = 0;
+            try {
+                ContentValues cv = new ContentValues();
+                cv.put(ContactsContract.Contacts.STARRED, starred ? 1 : 0);
+                if (contactId > 0 && !cleanLookup.isEmpty()) {
+                    Uri lookupUri = ContactsContract.Contacts.getLookupUri(contactId, cleanLookup);
+                    if (lookupUri != null) {
+                        updated = appCtx.getContentResolver().update(lookupUri, cv, null, null);
+                    }
+                }
+                if (updated <= 0 && contactId > 0) {
+                    updated = appCtx.getContentResolver().update(
+                            ContactsContract.Contacts.CONTENT_URI,
+                            cv,
+                            ContactsContract.Contacts._ID + "=?",
+                            new String[]{String.valueOf(contactId)});
+                }
+            } catch (Exception ignored) {
+            }
+            final boolean ok = updated > 0;
+            final String who = (displayName != null && !displayName.trim().isEmpty())
+                    ? displayName.trim() : "Contact";
+            MAIN.post(() -> {
+                if (ok) {
+                    Toast.makeText(appCtx,
+                            starred ? ("★ Added " + who + " to Favorites") : ("Removed " + who + " from Favorites"),
+                            Toast.LENGTH_SHORT).show();
+                    if (onUpdated != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                        onUpdated.run();
+                    }
+                } else {
+                    Toast.makeText(appCtx, "Could not update favorite", Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
     }
 
     private static void dispatchCall(Activity activity, String number, PhoneAccountHandle handle) {

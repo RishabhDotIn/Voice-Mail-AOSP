@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Handler;
@@ -16,6 +17,7 @@ import android.provider.Settings;
 import android.telecom.Call;
 import android.telecom.CallAudioState;
 import android.telecom.InCallService;
+import android.telecom.PhoneAccountHandle;
 import android.telecom.TelecomManager;
 import android.telecom.VideoProfile;
 import java.io.BufferedReader;
@@ -84,6 +86,8 @@ public final class CallSessionManager {
     private String callerName = "";
     private String callerCnapName = "";
     private String callerPhotoUri = "";
+    private String cachedAvatarUri = "";
+    private volatile Bitmap cachedAvatarBitmap;
     private String liveTranscript = "";
     private String transcriberStatus = "";
     private long callConnectedAtMs = 0L;
@@ -103,9 +107,11 @@ public final class CallSessionManager {
     private String callRecordingSessionId = "";
     private File callRecordingWavFile;
     private boolean callWentToVoicemail = false;
+    private boolean vmMarkerRecordedForCall = false;
     private boolean autoRecordTriggeredForCall = false;
     private String callDirectionLabel = "Incoming Call";
     private Runnable pendingAutoRecordRunnable;
+    private Runnable pendingAutoScreenRunnable;
     private PowerManager.WakeLock proximityWakeLock;
     private volatile boolean overlayMinimizedToNotif = false;
     private volatile long ringStartedElapsedMs = 0L;
@@ -149,9 +155,18 @@ public final class CallSessionManager {
         public void onDetailsChanged(Call call, Call.Details details) {
             if (call == activeCall) {
                 updateCallerDetails(details);
-                if (call.getState() == Call.STATE_RINGING) {
-                    overlayBanner.update(getDisplayName(), buildOverlaySub());
+                if (call.getState() == Call.STATE_RINGING && overlayBanner.isShowing() && !overlayMinimizedToNotif) {
+                    overlayBanner.update(getDisplayName(), buildOverlaySub(), callerPhotoUri);
                 }
+                updateOngoingNotification();
+                notifyUpdated();
+            }
+        }
+
+        @Override
+        public void onChildrenChanged(Call call, List<Call> children) {
+            if (call == activeCall) {
+                updateOngoingNotification();
                 notifyUpdated();
             }
         }
@@ -237,13 +252,20 @@ public final class CallSessionManager {
         return callerPhotoUri;
     }
 
+    public PhoneAccountHandle getActiveAccountHandle() {
+        if (activeCall == null || activeCall.getDetails() == null) {
+            return null;
+        }
+        return activeCall.getDetails().getAccountHandle();
+    }
+
     public boolean canMergeCalls() {
         if (activeCall == null || secondaryCall == null) {
             return false;
         }
         int s1 = activeCall.getState();
         int s2 = secondaryCall.getState();
-        if (s1 == Call.STATE_RINGING || s2 == Call.STATE_RINGING) {
+        if (!isSettledCallState(s1) || !isSettledCallState(s2)) {
             return false;
         }
         try {
@@ -263,6 +285,10 @@ public final class CallSessionManager {
         }
         return (s1 == Call.STATE_ACTIVE || s1 == Call.STATE_HOLDING)
                 && (s2 == Call.STATE_ACTIVE || s2 == Call.STATE_HOLDING);
+    }
+
+    private static boolean isSettledCallState(int state) {
+        return state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING;
     }
 
     public void mergeConferenceCalls() {
@@ -290,27 +316,30 @@ public final class CallSessionManager {
     }
 
     public String getSecondaryLabel() {
-        if (secondaryCall == null || secondaryCall.getDetails() == null) {
-            return "";
+        return resolveCallDisplayLabel(secondaryCall, "Second Caller");
+    }
+
+    private String resolveCallDisplayLabel(Call call, String fallback) {
+        if (call == null || call.getDetails() == null) {
+            return call == null ? "" : fallback;
         }
-        Call.Details d = secondaryCall.getDetails();
+        Call.Details d = call.getDetails();
         String name = d.getContactDisplayName();
-        if (name != null && !name.isEmpty()) {
-            return name;
+        if (name != null && !name.trim().isEmpty()) {
+            return name.trim();
         }
-        if (appContext != null && d.getHandle() != null) {
-            String lookedUp = VoicemailStore.lookupContactName(
-                    appContext, d.getHandle().getSchemeSpecificPart());
+        String rawNum = d.getHandle() != null ? d.getHandle().getSchemeSpecificPart() : "";
+        if (appContext != null && rawNum != null && !rawNum.isEmpty()) {
+            String lookedUp = VoicemailStore.lookupContactName(appContext, rawNum);
             if (!lookedUp.isEmpty()) {
                 return lookedUp;
             }
         }
         String cnap = d.getCallerDisplayName();
-        if (cnap != null && !cnap.isEmpty()) {
-            return cnap;
+        if (cnap != null && !cnap.trim().isEmpty()) {
+            return cnap.trim();
         }
-        String num = d.getHandle() != null ? d.getHandle().getSchemeSpecificPart() : "";
-        return !num.isEmpty() ? num : "Second Caller";
+        return (rawNum != null && !rawNum.isEmpty()) ? rawNum : fallback;
     }
 
     public boolean shouldHideContactSensitiveInfo() {
@@ -318,6 +347,25 @@ public final class CallSessionManager {
     }
 
     public String getDisplayName() {
+        if (activeCall != null && activeCall.getDetails() != null
+                && activeCall.getDetails().hasProperty(Call.Details.PROPERTY_CONFERENCE)) {
+            List<Call> children = activeCall.getChildren();
+            if (children != null && !children.isEmpty()) {
+                List<String> names = new ArrayList<>();
+                for (Call child : children) {
+                    String lbl = resolveCallDisplayLabel(child, "Caller");
+                    if (!lbl.isEmpty()) {
+                        names.add(DialerFormatters.formatPhoneDisplay(lbl));
+                    }
+                }
+                if (!names.isEmpty()) {
+                    return names.size() <= 2
+                            ? String.join(" & ", names)
+                            : ("Conference (" + names.size() + ")");
+                }
+            }
+            return "Conference Call";
+        }
         if (callerName != null && !callerName.isEmpty()) {
             return callerName;
         }
@@ -479,10 +527,43 @@ public final class CallSessionManager {
     }
 
     public void onCallAdded(Call call) {
+        if (call.getParent() != null) {
+            return;
+        }
+        Call.Details addDetails = call.getDetails();
+        boolean isConference = addDetails != null
+                && addDetails.hasProperty(Call.Details.PROPERTY_CONFERENCE);
         if (activeCall != null && activeCall != call) {
+            if (isConference) {
+                activeCall.unregisterCallback(callCallback);
+                if (secondaryCall != null) {
+                    secondaryCall.unregisterCallback(secondaryCallback);
+                    secondaryCall = null;
+                }
+                long preservedConnectMs = callConnectedAtMs;
+                activeCall = call;
+                callWentToVoicemail = false;
+                vmMarkerRecordedForCall = false;
+                callDirectionLabel = "Conference Call";
+                callerNumber = "";
+                callerName = "";
+                callerCnapName = "";
+                callerPhotoUri = "";
+                cachedAvatarUri = "";
+                cachedAvatarBitmap = null;
+                if (preservedConnectMs == 0L && call.getState() == Call.STATE_ACTIVE) {
+                    callConnectedAtMs = System.currentTimeMillis();
+                } else {
+                    callConnectedAtMs = preservedConnectMs;
+                }
+                updateCallerDetails(addDetails);
+                call.registerCallback(callCallback, mainHandler);
+                handleCallStateChanged(call, call.getState());
+                return;
+            }
             if (secondaryCall == null) {
                 secondaryCall = call;
-                cacheSecondaryCnap(call.getDetails());
+                cacheSecondaryCnap(addDetails);
                 call.registerCallback(secondaryCallback, mainHandler);
                 notifyUpdated();
             }
@@ -494,19 +575,22 @@ public final class CallSessionManager {
         voicemailPhase = VoicemailPhase.NONE;
         userRequestedJoin = false;
         callWentToVoicemail = false;
+        vmMarkerRecordedForCall = false;
         autoRecordTriggeredForCall = false;
         overlayMinimizedToNotif = false;
         lastPowerKeyDownMs = 0L;
         lastScreenToggleMs = 0L;
         ringStartedElapsedMs = call.getState() == Call.STATE_RINGING ? SystemClock.elapsedRealtime() : 0L;
-        Call.Details addDetails = call.getDetails();
         boolean isIncomingDir = call.getState() == Call.STATE_RINGING
                 || (addDetails != null && addDetails.getCallDirection() == Call.Details.DIRECTION_INCOMING);
-        callDirectionLabel = isIncomingDir ? "Incoming Call" : "Outgoing Call";
+        callDirectionLabel = isConference ? "Conference Call"
+                : (isIncomingDir ? "Incoming Call" : "Outgoing Call");
         callerNumber = "";
         callerName = "";
         callerCnapName = "";
         callerPhotoUri = "";
+        cachedAvatarUri = "";
+        cachedAvatarBitmap = null;
         liveTranscript = "";
         transcriberStatus = "";
         callConnectedAtMs = 0L;
@@ -519,6 +603,43 @@ public final class CallSessionManager {
 
         int state = call.getState();
         if (state == Call.STATE_RINGING && appContext != null) {
+            if (BlockedCallHelper.isLocalBlockedFast(appContext, callerNumber)) {
+                call.reject(false, null);
+                return;
+            }
+            final String numSnap = callerNumber;
+            final boolean alreadyKnown = callerName != null && !callerName.isEmpty();
+            LiveVoicemailApp.ioExecutor().execute(() -> {
+                if (BlockedCallHelper.isBlocked(appContext, numSnap)) {
+                    mainHandler.post(() -> {
+                        if (activeCall == call && call.getState() == Call.STATE_RINGING) {
+                            call.reject(false, null);
+                        }
+                    });
+                    return;
+                }
+                if (!alreadyKnown
+                        && LiveVoicemailApp.isUnknownToVoicemailEnabled(appContext)
+                        && !numSnap.isEmpty()
+                        && appContext.checkSelfPermission(android.Manifest.permission.READ_CONTACTS)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                        && VoicemailStore.lookupContactName(appContext, numSnap).isEmpty()) {
+                    mainHandler.post(() -> {
+                        if (activeCall == call && call.getState() == Call.STATE_RINGING
+                                && voicemailPhase == VoicemailPhase.NONE) {
+                            silenceRingerOnly();
+                            cancelPendingAutoScreen();
+                            pendingAutoScreenRunnable = () -> {
+                                if (activeCall == call && call.getState() == Call.STATE_RINGING
+                                        && voicemailPhase == VoicemailPhase.NONE) {
+                                    takeMessage();
+                                }
+                            };
+                            mainHandler.postDelayed(pendingAutoScreenRunnable, 350L);
+                        }
+                    });
+                }
+            });
             int timeout = LiveVoicemailApp.getRingTimeoutSec(appContext);
             if (timeout > 0) {
                 mainHandler.removeCallbacks(ringTimeoutRunnable);
@@ -535,7 +656,7 @@ public final class CallSessionManager {
             launchInCallUi();
         } else if (state == Call.STATE_RINGING && inCallService != null
                 && appContext != null && Settings.canDrawOverlays(appContext)) {
-            overlayBanner.show(inCallService, getDisplayName(), buildOverlaySub());
+            overlayBanner.show(inCallService, getDisplayName(), buildOverlaySub(), callerPhotoUri);
         }
     }
 
@@ -607,7 +728,36 @@ public final class CallSessionManager {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_SINGLE_TOP
                         | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        if (inCallService != null) {
+            try {
+                inCallService.startActivity(ui);
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
         appContext.startActivity(ui);
+    }
+
+    public void minimizeFullScreenToBanner() {
+        if (appContext == null || activeCall == null
+                || voicemailPhase != VoicemailPhase.NONE || overlayMinimizedToNotif) {
+            return;
+        }
+        int st = activeCall.getState();
+        if (st == Call.STATE_RINGING
+                || st == Call.STATE_DISCONNECTED
+                || st == Call.STATE_DISCONNECTING
+                || isDeviceLockedOrSleeping()
+                || InCallActivity.isActivityResumed()) {
+            return;
+        }
+        Context hostCtx = inCallService != null ? inCallService : appContext;
+        if (!Settings.canDrawOverlays(hostCtx)) {
+            return;
+        }
+        overlayBanner.enterConnectedMode(
+                hostCtx, getDisplayName(), buildConnectedOverlaySub(), callerPhotoUri, callAudioState);
+        updateOngoingNotification();
     }
 
     public void onCallRemoved(Call call) {
@@ -621,40 +771,60 @@ public final class CallSessionManager {
             return;
         }
         mainHandler.removeCallbacks(ringTimeoutRunnable);
+        cancelPendingAutoScreen();
         stopPowerRejectWatcher();
         overlayBanner.dismiss();
         call.unregisterCallback(callCallback);
         final boolean wasVoicemailWithoutJoin = callWentToVoicemail && !userRequestedJoin;
+        recordVoicemailCallMarkerIfNeeded(call);
         stopCallRecording(!callWentToVoicemail);
         cleanupVoicemailResources(true);
         voicemailPhase = VoicemailPhase.NONE;
         currentAudioLevel = 0.08f;
 
-        if (secondaryCall != null) {
+        Call nextActive = secondaryCall;
+        secondaryCall = null;
+        if (nextActive != null) {
+            nextActive.unregisterCallback(secondaryCallback);
+        } else if (inCallService != null) {
+            for (Call remaining : inCallService.getCalls()) {
+                if (remaining != null && remaining != call && remaining.getParent() == null
+                        && remaining.getState() != Call.STATE_DISCONNECTED) {
+                    nextActive = remaining;
+                    break;
+                }
+            }
+        }
+
+        if (nextActive != null) {
             restoreDisconnectVibrationNow();
-            Call promoted = secondaryCall;
-            secondaryCall = null;
-            promoted.unregisterCallback(secondaryCallback);
-            activeCall = promoted;
+            activeCall = nextActive;
             callWentToVoicemail = false;
+            vmMarkerRecordedForCall = false;
             autoRecordTriggeredForCall = false;
-            Call.Details pDetails = promoted.getDetails();
-            callDirectionLabel = (pDetails != null && pDetails.getCallDirection() == Call.Details.DIRECTION_INCOMING)
-                    ? "Incoming Call" : "Outgoing Call";
+            Call.Details pDetails = nextActive.getDetails();
+            boolean isConf = pDetails != null && pDetails.hasProperty(Call.Details.PROPERTY_CONFERENCE);
+            boolean isIncoming = pDetails != null && pDetails.getCallDirection() == Call.Details.DIRECTION_INCOMING;
+            callDirectionLabel = isConf ? "Conference Call"
+                    : (isIncoming ? "Incoming Call" : "Outgoing Call");
             callerNumber = "";
             callerName = "";
             callerCnapName = "";
             callerPhotoUri = "";
-            callConnectedAtMs = promoted.getState() == Call.STATE_ACTIVE ? System.currentTimeMillis() : 0L;
-            updateCallerDetails(promoted.getDetails());
-            promoted.registerCallback(callCallback, mainHandler);
-            handleCallStateChanged(promoted, promoted.getState());
+            cachedAvatarUri = "";
+            cachedAvatarBitmap = null;
+            callConnectedAtMs = nextActive.getState() == Call.STATE_ACTIVE ? System.currentTimeMillis() : 0L;
+            updateCallerDetails(pDetails);
+            nextActive.registerCallback(callCallback, mainHandler);
+            handleCallStateChanged(nextActive, nextActive.getState());
             return;
         }
 
         mainHandler.removeCallbacks(uiTickRunnable);
         activeCall = null;
         callAudioState = null;
+        cachedAvatarUri = "";
+        cachedAvatarBitmap = null;
         callConnectedAtMs = 0L;
         recordStartedAtMs = 0L;
         if (wasVoicemailWithoutJoin) {
@@ -677,6 +847,7 @@ public final class CallSessionManager {
 
     public void answerNormally() {
         mainHandler.removeCallbacks(ringTimeoutRunnable);
+        cancelPendingAutoScreen();
         stopPowerRejectWatcher();
         if (activeCall != null && activeCall.getState() == Call.STATE_RINGING) {
             activeCall.answer(VideoProfile.STATE_AUDIO_ONLY);
@@ -685,14 +856,16 @@ public final class CallSessionManager {
 
     public void answerInBanner() {
         mainHandler.removeCallbacks(ringTimeoutRunnable);
+        cancelPendingAutoScreen();
         stopPowerRejectWatcher();
         if (activeCall == null || activeCall.getState() != Call.STATE_RINGING) {
             dismissBannerOverlay();
             return;
         }
         overlayMinimizedToNotif = false;
+        Context hostCtx = inCallService != null ? inCallService : appContext;
         overlayBanner.enterConnectedMode(
-                inCallService, getDisplayName(), buildConnectedOverlaySub(), callAudioState);
+                hostCtx, getDisplayName(), buildConnectedOverlaySub(), callerPhotoUri, callAudioState);
         activeCall.answer(VideoProfile.STATE_AUDIO_ONLY);
     }
 
@@ -711,6 +884,7 @@ public final class CallSessionManager {
 
     public void declineOrDisconnect() {
         mainHandler.removeCallbacks(ringTimeoutRunnable);
+        cancelPendingAutoScreen();
         stopPowerRejectWatcher();
         if (voicemailPhase != VoicemailPhase.NONE) {
             voicemailPhase = VoicemailPhase.STOPPING;
@@ -725,32 +899,54 @@ public final class CallSessionManager {
         }
     }
 
+    public void rejectWithMessage(String message) {
+        mainHandler.removeCallbacks(ringTimeoutRunnable);
+        cancelPendingAutoScreen();
+        stopPowerRejectWatcher();
+        if (activeCall != null && activeCall.getState() == Call.STATE_RINGING) {
+            String msg = message != null ? message.trim() : "";
+            activeCall.reject(!msg.isEmpty(), msg.isEmpty() ? null : msg);
+        }
+    }
+
+    private void cancelPendingAutoScreen() {
+        if (pendingAutoScreenRunnable != null) {
+            mainHandler.removeCallbacks(pendingAutoScreenRunnable);
+            pendingAutoScreenRunnable = null;
+        }
+    }
+
     public void silenceRingerAndMinimizeToNotification() {
         overlayMinimizedToNotif = true;
-        if (appContext != null) {
-            try {
-                TelecomManager tm = appContext.getSystemService(TelecomManager.class);
-                if (tm != null) {
-                    tm.silenceRinger();
-                }
-            } catch (SecurityException se) {
-                audioExecutor.execute(() -> {
-                    try {
-                        new ProcessBuilder("su", "-c", "input keyevent 25").start().waitFor();
-                    } catch (Exception ignored) {
-                    }
-                });
-            } catch (Throwable ignored) {
-            }
-            try {
-                Vibrator vib = appContext.getSystemService(Vibrator.class);
-                if (vib != null) {
-                    vib.cancel();
-                }
-            } catch (Throwable ignored) {
-            }
-        }
+        silenceRingerOnly();
         updateOngoingNotification();
+    }
+
+    private void silenceRingerOnly() {
+        if (appContext == null) {
+            return;
+        }
+        try {
+            TelecomManager tm = appContext.getSystemService(TelecomManager.class);
+            if (tm != null) {
+                tm.silenceRinger();
+            }
+        } catch (SecurityException se) {
+            audioExecutor.execute(() -> {
+                try {
+                    new ProcessBuilder("su", "-c", "input keyevent 25").start().waitFor();
+                } catch (Exception ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+        try {
+            Vibrator vib = appContext.getSystemService(Vibrator.class);
+            if (vib != null) {
+                vib.cancel();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public void toggleMute() {
@@ -833,6 +1029,7 @@ public final class CallSessionManager {
             return;
         }
         mainHandler.removeCallbacks(ringTimeoutRunnable);
+        cancelPendingAutoScreen();
         stopPowerRejectWatcher();
         mainHandler.post(overlayBanner::dismiss);
         callWentToVoicemail = true;
@@ -922,7 +1119,7 @@ public final class CallSessionManager {
         });
 
         GreetingManager.checkAndApplyExpiry(appContext);
-        String greetingPcm = LiveVoicemailApp.getGreetingPcmPath(appContext);
+        String greetingPcm = GreetingManager.getGreetingPcmPathForCaller(appContext, callerNumber);
         boolean greetingOk = audioBridge.playGreeting(appContext, greetingPcm);
         if (!greetingOk || userRequestedJoin || activeCall != targetCall
                 || !audioBridge.isInCallAudioActive(appContext)) {
@@ -1100,12 +1297,35 @@ public final class CallSessionManager {
             }
             setMicMuted(false);
             if (state == Call.STATE_DISCONNECTED && callWentToVoicemail && !userRequestedJoin) {
+                recordVoicemailCallMarkerIfNeeded(call);
                 scheduleRestoreDisconnectVibrate(DISCONNECT_RESTORE_DELAY_MS);
             }
         }
         updateOngoingNotification();
         refreshProximityState();
         notifyUpdated();
+    }
+
+    private void recordVoicemailCallMarkerIfNeeded(Call call) {
+        if (!callWentToVoicemail || userRequestedJoin || vmMarkerRecordedForCall || appContext == null) {
+            return;
+        }
+        Call.Details d = call != null ? call.getDetails() : null;
+        if (d != null && d.getCallDirection() == Call.Details.DIRECTION_OUTGOING) {
+            return;
+        }
+        vmMarkerRecordedForCall = true;
+        long creationMs = 0L;
+        if (d != null) {
+            try {
+                creationMs = d.getCreationTimeMillis();
+            } catch (Throwable ignored) {
+            }
+        }
+        long nowMs = System.currentTimeMillis();
+        long startMs = creationMs > 0L ? creationMs
+                : (callConnectedAtMs > 0L ? callConnectedAtMs : nowMs);
+        LiveVoicemailApp.recordVoicemailCallMarker(appContext, callerNumber, startMs, nowMs);
     }
 
     private void scheduleRestoreDisconnectVibrate(long delayMs) {
@@ -1269,24 +1489,36 @@ public final class CallSessionManager {
         }
     }
 
+    private Bitmap getCachedAvatarBitmap() {
+        if (!callerPhotoUri.isEmpty()
+                && callerPhotoUri.equals(cachedAvatarUri)
+                && cachedAvatarBitmap != null
+                && !cachedAvatarBitmap.isRecycled()) {
+            return cachedAvatarBitmap;
+        }
+        return null;
+    }
+
     private void updateOngoingNotification() {
         if (!(inCallService instanceof LiveInCallService) || activeCall == null) {
             return;
         }
         LiveInCallService service = (LiveInCallService) inCallService;
         int state = activeCall.getState();
+        Bitmap avatar = getCachedAvatarBitmap();
         if (state == Call.STATE_RINGING) {
             boolean useFullScreen = !overlayMinimizedToNotif && shouldLaunchFullScreenOnCallAdd(state);
             boolean suppressHun = shouldSuppressSystemIncomingHun(state);
             String notifNumber = shouldHideContactSensitiveInfo() ? "" : callerNumber;
             service.showIncomingNotification(
-                    getDisplayName(), notifNumber, useFullScreen, overlayMinimizedToNotif, suppressHun);
+                    getDisplayName(), notifNumber, useFullScreen, overlayMinimizedToNotif, suppressHun, avatar);
         } else if (state != Call.STATE_DISCONNECTED) {
             boolean inVm = voicemailPhase != VoicemailPhase.NONE;
             String text = inVm
                     ? "Voicemail screening in background · Audio & mic muted"
                     : "Call in progress";
-            service.showOngoingNotification(getDisplayName(), text, inVm);
+            long connectedMs = (state == Call.STATE_ACTIVE && !inVm) ? callConnectedAtMs : 0L;
+            service.showOngoingNotification(getDisplayName(), text, inVm, connectedMs, avatar);
         }
     }
 
@@ -1325,8 +1557,17 @@ public final class CallSessionManager {
             LiveVoicemailApp.ioExecutor().execute(() -> {
                 String uri = DialerFormatters.lookupPhotoUri(ctx, numSnap);
                 if (!uri.isEmpty() && numSnap.equals(callerNumber)) {
+                    Bitmap bmp = DialerFormatters.loadCircularBitmapSync(ctx, uri);
                     callerPhotoUri = uri;
-                    mainHandler.post(this::notifyUpdated);
+                    cachedAvatarUri = uri;
+                    cachedAvatarBitmap = bmp;
+                    mainHandler.post(() -> {
+                        if (activeCall != null && overlayBanner.isShowing() && !overlayMinimizedToNotif) {
+                            overlayBanner.update(getDisplayName(), buildOverlaySub(), callerPhotoUri);
+                        }
+                        updateOngoingNotification();
+                        notifyUpdated();
+                    });
                 }
             });
         }
@@ -1389,7 +1630,7 @@ public final class CallSessionManager {
                 if (overlayBanner.isShowing() && overlayBanner.isConnectedMode()
                         && activeCall != null && voicemailPhase == VoicemailPhase.NONE) {
                     overlayBanner.updateConnectedState(
-                            getDisplayName(), buildConnectedOverlaySub(), callAudioState);
+                            getDisplayName(), buildConnectedOverlaySub(), callerPhotoUri, callAudioState);
                 }
             };
             if (Looper.myLooper() == Looper.getMainLooper()) {

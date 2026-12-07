@@ -5,16 +5,27 @@ import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.provider.CallLog;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class LiveVoicemailApp extends Application {
     public static final String PREFS_NAME = "live_voicemail_prefs";
     public static final String CNAP_PREFS_NAME = "live_voicemail_cnap_cache";
+    public static final String VM_HISTORY_PREFS_NAME = "live_voicemail_call_history";
+    private static final String KEY_VM_CALL_MARKERS = "vm_call_markers";
+    private static final int MAX_VM_CALL_MARKERS = 150;
+    private static final Object VM_HISTORY_LOCK = new Object();
+    private static List<VmMarker> cachedVmMarkers;
     public static final String KEY_RING_TIMEOUT_SEC = "ring_timeout_sec";
     public static final String KEY_MAX_RECORD_SEC = "max_record_sec";
     public static final String KEY_GREETING_PCM = "greeting_pcm_path";
@@ -23,6 +34,7 @@ public class LiveVoicemailApp extends Application {
     public static final String KEY_AUTO_CALL_RECORD = "auto_call_record";
     public static final String KEY_DOUBLE_TAP_TO_CALL = "double_tap_to_call";
     public static final String KEY_SHOW_CONTACT_CALL_DETAILS = "show_contact_call_details";
+    public static final String KEY_UNKNOWN_TO_VOICEMAIL = "unknown_to_voicemail";
     public static final String KEY_PENDING_RESTORE_DISCONNECT_VIBRATE = "pending_restore_disconnect_vibrate";
     public static final String KEY_TRANSCRIPT_LANG = "transcript_lang";
     public static final String KEY_GREETING_PROFILE_ID = "greeting_profile_id";
@@ -182,6 +194,14 @@ public class LiveVoicemailApp extends Application {
 
     public static void setShowContactCallDetailsEnabled(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(KEY_SHOW_CONTACT_CALL_DETAILS, enabled).apply();
+    }
+
+    public static boolean isUnknownToVoicemailEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_UNKNOWN_TO_VOICEMAIL, false);
+    }
+
+    public static void setUnknownToVoicemailEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_UNKNOWN_TO_VOICEMAIL, enabled).apply();
     }
 
     public static boolean shouldHideDetailsForContact(Context context, String savedContactName) {
@@ -404,5 +424,143 @@ public class LiveVoicemailApp extends Application {
                 .remove("speed_dial_num_" + digit)
                 .remove("speed_dial_name_" + digit)
                 .apply();
+    }
+
+    public static final class VmMarker {
+        public final String numberKey;
+        public final long startMs;
+        public final long endMs;
+
+        VmMarker(String numberKey, long startMs, long endMs) {
+            this.numberKey = numberKey != null ? numberKey : "";
+            this.startMs = startMs;
+            this.endMs = endMs;
+        }
+    }
+
+    /**
+     * Correlates Android CallLog rows against recorded unjoined Live Voicemail call windows and
+     * persisted VoicemailStore entries so Recents and Call History distinguish voicemail calls
+     * from live answered calls.
+     */
+    public static final class VmCallMatcher {
+        private final List<VmMarker> markers;
+        private final List<VoicemailStore.VoicemailEntry> voicemails;
+
+        private VmCallMatcher(List<VmMarker> markers, List<VoicemailStore.VoicemailEntry> voicemails) {
+            this.markers = markers != null ? markers : Collections.emptyList();
+            this.voicemails = voicemails != null ? voicemails : Collections.emptyList();
+        }
+
+        public boolean isVoicemailCall(String number, int callType, long callDateMs, int durationSec) {
+            if (callType != CallLog.Calls.INCOMING_TYPE || callDateMs <= 0L) {
+                return false;
+            }
+            String key = normalizeNumberKey(number);
+            for (VmMarker m : markers) {
+                boolean sameCaller = (!key.isEmpty() && key.equals(m.numberKey))
+                        || (key.isEmpty() && m.numberKey.isEmpty());
+                if (!sameCaller) {
+                    continue;
+                }
+                long upperBound = Math.max(m.startMs + 20_000L, m.endMs - 1_000L);
+                if (callDateMs >= m.startMs - 12_000L && callDateMs <= upperBound) {
+                    return true;
+                }
+            }
+            if (durationSec > 0) {
+                long callEndMs = callDateMs + (durationSec * 1000L);
+                for (VoicemailStore.VoicemailEntry vm : voicemails) {
+                    String vmKey = normalizeNumberKey(vm.number);
+                    boolean sameCaller = (!key.isEmpty() && key.equals(vmKey))
+                            || (key.isEmpty() && vmKey.isEmpty());
+                    if (sameCaller && vm.durationSec > 0 && durationSec >= vm.durationSec
+                            && vm.timestampMs >= callDateMs
+                            && Math.abs(callEndMs - vm.timestampMs) <= 30_000L) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    public static void recordVoicemailCallMarker(Context context, String number, long startMs, long endMs) {
+        if (context == null || startMs <= 0L) {
+            return;
+        }
+        String key = normalizeNumberKey(number);
+        long safeEnd = Math.max(startMs, endMs);
+        synchronized (VM_HISTORY_LOCK) {
+            List<VmMarker> list = new ArrayList<>(loadVmMarkersLocked(context));
+            for (VmMarker existing : list) {
+                if (existing.numberKey.equals(key) && Math.abs(existing.startMs - startMs) <= 4_000L) {
+                    return;
+                }
+            }
+            list.add(0, new VmMarker(key, startMs, safeEnd));
+            while (list.size() > MAX_VM_CALL_MARKERS) {
+                list.remove(list.size() - 1);
+            }
+            cachedVmMarkers = Collections.unmodifiableList(list);
+            JSONArray arr = new JSONArray();
+            for (VmMarker m : list) {
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("k", m.numberKey);
+                    o.put("s", m.startMs);
+                    o.put("e", m.endMs);
+                    arr.put(o);
+                } catch (Exception ignored) {
+                }
+            }
+            context.getSharedPreferences(VM_HISTORY_PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_VM_CALL_MARKERS, arr.toString())
+                    .apply();
+        }
+    }
+
+    public static VmCallMatcher createVmCallMatcher(Context context) {
+        List<VoicemailStore.VoicemailEntry> vms = context != null
+                ? VoicemailStore.listAll(context)
+                : Collections.emptyList();
+        return createVmCallMatcher(context, vms);
+    }
+
+    public static VmCallMatcher createVmCallMatcher(Context context, List<VoicemailStore.VoicemailEntry> voicemails) {
+        if (context == null) {
+            return new VmCallMatcher(Collections.emptyList(), voicemails);
+        }
+        List<VmMarker> markers;
+        synchronized (VM_HISTORY_LOCK) {
+            markers = loadVmMarkersLocked(context);
+        }
+        return new VmCallMatcher(markers, voicemails);
+    }
+
+    private static List<VmMarker> loadVmMarkersLocked(Context context) {
+        if (cachedVmMarkers != null) {
+            return cachedVmMarkers;
+        }
+        List<VmMarker> parsed = new ArrayList<>();
+        String raw = context.getSharedPreferences(VM_HISTORY_PREFS_NAME, MODE_PRIVATE)
+                .getString(KEY_VM_CALL_MARKERS, "[]");
+        try {
+            JSONArray arr = new JSONArray(raw != null ? raw : "[]");
+            for (int i = 0; i < arr.length() && i < MAX_VM_CALL_MARKERS; i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null) {
+                    long s = o.optLong("s", 0L);
+                    long e = o.optLong("e", s);
+                    if (s > 0L) {
+                        parsed.add(new VmMarker(o.optString("k", ""), s, e));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        cachedVmMarkers = Collections.unmodifiableList(parsed);
+        return cachedVmMarkers;
     }
 }
