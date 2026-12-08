@@ -84,45 +84,91 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
-            <ImageView
+            <FrameLayout
                 android:id="@+id/btn_in_call_info"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_ios_glass_circle"
                 android:clickable="true"
-                android:focusable="true"
-                android:padding="4dp"
-                android:src="@drawable/ic_info"
-                android:tint="#E6FFFFFF" />
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_info"
+                    android:tint="#FFFFFF" />
+            </FrameLayout>
         </LinearLayout>
+
+        <!-- TOP SPACER (BALANCES CALLER HERO IN CENTER STAGE WHEN IDLE/RINGING) -->
+        <View
+            android:id="@+id/spacer_hero_top"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.28" />
 
         <!-- HERO CALLER HEADER -->
         <LinearLayout
+            android:id="@+id/layout_hero_caller"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="12dp"
             android:gravity="center_horizontal"
             android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/layout_in_call_avatar"
+                android:layout_width="86dp"
+                android:layout_height="86dp"
+                android:layout_marginBottom="14dp"
+                android:background="@drawable/bg_ios_glass_circle"
+                android:padding="4dp">
+
+                <TextView
+                    android:id="@+id/tv_in_call_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_ios_avatar_circle"
+                    android:gravity="center"
+                    android:text="?"
+                    android:textColor="#FFFFFF"
+                    android:textSize="30sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/iv_in_call_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone" />
+            </FrameLayout>
 
             <TextView
                 android:id="@+id/tv_call_status"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:letterSpacing="0.02"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_ios_pill_glass"
+                android:gravity="center"
+                android:letterSpacing="0.03"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
                 android:text="Ringing..."
-                android:textColor="#CCFFFFFF"
-                android:textSize="16sp" />
+                android:textColor="#E6FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_caller_name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="10dp"
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:text="Unknown Caller"
                 android:textAlignment="center"
                 android:textColor="#FFFFFF"
-                android:textSize="34sp"
+                android:textSize="33sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -131,7 +177,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text=""
-                android:textColor="#99FFFFFF"
+                android:textColor="#9AA4B8"
                 android:textSize="15sp" />
         </LinearLayout>
 
@@ -215,35 +261,37 @@
             <LinearLayout
                 android:id="@+id/layout_dtmf_container"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_ios_glass_card"
                 android:gravity="center"
                 android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="12dp"
                 android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_dtmf_entered"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:ellipsize="start"
+                    android:gravity="center"
+                    android:letterSpacing="0.12"
+                    android:singleLine="true"
+                    android:text="Tap keys to send tones"
+                    android:textColor="#A8B4CC"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
 
                 <GridLayout
                     android:id="@+id/layout_dtmf_pad"
                     android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
+                    android:layout_height="276dp"
                     android:columnCount="3"
                     android:rowCount="4" />
-
-                <TextView
-                    android:id="@+id/btn_hide_dtmf"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_ios_pill_glass"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:paddingStart="22dp"
-                    android:paddingTop="8dp"
-                    android:paddingEnd="22dp"
-                    android:paddingBottom="8dp"
-                    android:text="Hide Keypad"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
 
@@ -346,9 +394,14 @@
                 android:id="@+id/layout_ringing_controls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_liquid_glass_dock"
+                android:elevation="12dp"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingBottom="10dp"
+                android:paddingStart="14dp"
+                android:paddingTop="18dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="18dp"
                 android:visibility="gone">
 
                 <!-- SMALL FROSTED ROW: MESSAGE / VOICEMAIL -->
@@ -518,18 +571,26 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- CONNECTED 2x3 CONTROL GRID -->
+            <!-- CONNECTED LIQUID GLASS CONTROL DOCK -->
             <LinearLayout
                 android:id="@+id/layout_active_controls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_liquid_glass_dock"
+                android:elevation="12dp"
                 android:orientation="vertical"
+                android:paddingStart="12dp"
+                android:paddingTop="18dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="18dp"
                 android:visibility="gone">
 
                 <!-- ROW 1: Audio / Contacts / Mute -->
                 <LinearLayout
+                    android:id="@+id/layout_active_row_top"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="18dp"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -541,16 +602,16 @@
 
                         <FrameLayout
                             android:id="@+id/btn_speaker"
-                            android:layout_width="74dp"
-                            android:layout_height="74dp"
+                            android:layout_width="70dp"
+                            android:layout_height="70dp"
                             android:background="@drawable/bg_ios_glass_circle"
                             android:clickable="true"
                             android:focusable="true">
 
                             <ImageView
                                 android:id="@+id/ic_speaker"
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_speaker" />
                         </FrameLayout>
@@ -574,15 +635,15 @@
 
                         <FrameLayout
                             android:id="@+id/btn_active_contacts"
-                            android:layout_width="74dp"
-                            android:layout_height="74dp"
+                            android:layout_width="70dp"
+                            android:layout_height="70dp"
                             android:background="@drawable/bg_ios_glass_circle"
                             android:clickable="true"
                             android:focusable="true">
 
                             <ImageView
-                                android:layout_width="28dp"
-                                android:layout_height="28dp"
+                                android:layout_width="26dp"
+                                android:layout_height="26dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_tab_contacts"
                                 android:tint="#FFFFFF" />
@@ -592,7 +653,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="7dp"
-                            android:text="Contacts"
+                            android:text="Add Call"
                             android:textColor="#E6FFFFFF"
                             android:textSize="13sp" />
                     </LinearLayout>
@@ -606,16 +667,16 @@
 
                         <FrameLayout
                             android:id="@+id/btn_mute"
-                            android:layout_width="74dp"
-                            android:layout_height="74dp"
+                            android:layout_width="70dp"
+                            android:layout_height="70dp"
                             android:background="@drawable/bg_ios_glass_circle"
                             android:clickable="true"
                             android:focusable="true">
 
                             <ImageView
                                 android:id="@+id/ic_mute"
-                                android:layout_width="30dp"
-                                android:layout_height="30dp"
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_mic_off" />
                         </FrameLayout>
@@ -631,14 +692,14 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- ROW 2: Hold / End / Keypad -->
+                <!-- ROW 2: Hold (or Speaker in DTMF) / End / Keypad (or Hide in DTMF) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
                     android:orientation="horizontal">
 
                     <LinearLayout
+                        android:id="@+id/col_active_left"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -647,16 +708,16 @@
 
                         <FrameLayout
                             android:id="@+id/btn_hold"
-                            android:layout_width="74dp"
-                            android:layout_height="74dp"
+                            android:layout_width="70dp"
+                            android:layout_height="70dp"
                             android:background="@drawable/bg_ios_glass_circle"
                             android:clickable="true"
                             android:focusable="true">
 
                             <ImageView
                                 android:id="@+id/ic_hold"
-                                android:layout_width="28dp"
-                                android:layout_height="28dp"
+                                android:layout_width="27dp"
+                                android:layout_height="27dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_hold" />
                         </FrameLayout>
@@ -680,15 +741,15 @@
 
                         <FrameLayout
                             android:id="@+id/btn_end_call"
-                            android:layout_width="74dp"
-                            android:layout_height="74dp"
+                            android:layout_width="70dp"
+                            android:layout_height="70dp"
                             android:background="@drawable/bg_ios_end_circle"
                             android:clickable="true"
                             android:focusable="true">
 
                             <ImageView
-                                android:layout_width="32dp"
-                                android:layout_height="32dp"
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_call_end" />
                         </FrameLayout>
@@ -703,6 +764,7 @@
                     </LinearLayout>
 
                     <LinearLayout
+                        android:id="@+id/col_active_dtmf"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
@@ -711,21 +773,22 @@
 
                         <FrameLayout
                             android:id="@+id/btn_dtmf"
-                            android:layout_width="74dp"
-                            android:layout_height="74dp"
+                            android:layout_width="70dp"
+                            android:layout_height="70dp"
                             android:background="@drawable/bg_ios_glass_circle"
                             android:clickable="true"
                             android:focusable="true">
 
                             <ImageView
                                 android:id="@+id/ic_dtmf"
-                                android:layout_width="28dp"
-                                android:layout_height="28dp"
+                                android:layout_width="27dp"
+                                android:layout_height="27dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_tab_keypad" />
                         </FrameLayout>
 
                         <TextView
+                            android:id="@+id/lbl_dtmf"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="7dp"
