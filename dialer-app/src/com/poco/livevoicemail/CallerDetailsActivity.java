@@ -2,7 +2,6 @@ package com.poco.livevoicemail;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -42,6 +41,7 @@ public class CallerDetailsActivity extends Activity {
     public static final String EXTRA_CNAP_NAME = "extra_cnap_name";
     public static final String EXTRA_SHOW_VOICEMAILS = "extra_show_voicemails";
     public static final String EXTRA_SHOW_RECORDINGS = "extra_show_recordings";
+    private static final int REQ_WRITE_CONTACTS = 201;
 
     private static final class ContactPhoneItem {
         final String number;
@@ -62,14 +62,17 @@ public class CallerDetailsActivity extends Activity {
         final int durationSec;
         final String geo;
         final String simLabel;
+        final boolean isVoicemail;
 
-        LogItem(long id, int type, long dateMs, int durationSec, String geo, String simLabel) {
+        LogItem(long id, int type, long dateMs, int durationSec, String geo,
+                String simLabel, boolean isVoicemail) {
             this.id = id;
             this.type = type;
             this.dateMs = dateMs;
             this.durationSec = durationSec;
             this.geo = geo;
             this.simLabel = simLabel;
+            this.isVoicemail = isVoicemail;
         }
     }
 
@@ -88,8 +91,12 @@ public class CallerDetailsActivity extends Activity {
     private String firstGeo = "";
 
     private int activeDetailsTab = 0; // 0 = Details, 1 = Recordings, 2 = Voicemails
+    private int previousDetailsTab = -1;
     private boolean showAllHistory = false;
     private boolean editMode = false;
+    private boolean contactStarred = false;
+    private boolean pendingDeleteAfterPerm = false;
+    private boolean pendingFavoriteAfterPerm = false;
     private String expandedVmId;
     private String lastAnimatedExpandedVmId;
     private VoicemailAudioPlayer audioPlayer;
@@ -102,6 +109,7 @@ public class CallerDetailsActivity extends Activity {
     private ImageView ivActionContact;
     private TextView lblActionContact;
     private TextView btnEdit;
+    private View viewCallerSegPill;
     private TextView segDetails;
     private TextView segRecordings;
     private TextView segVoicemails;
@@ -115,7 +123,14 @@ public class CallerDetailsActivity extends Activity {
     private LinearLayout layoutHistoryRows;
     private TextView btnHistoryShowAll;
     private TextView tvHistoryEmpty;
+    private TextView btnRowFavorite;
+    private View divRowFavorite;
+    private TextView btnRowGreeting;
     private TextView btnRowContactAction;
+    private View divRowBlock;
+    private TextView btnRowBlock;
+    private View divRowDeleteContact;
+    private TextView btnRowDeleteContact;
     private TextView btnRowDeleteAll;
     private LinearLayout layoutRecRows;
     private TextView tvRecEmpty;
@@ -208,6 +223,7 @@ public class CallerDetailsActivity extends Activity {
         ivActionContact = findViewById(R.id.iv_action_contact);
         lblActionContact = findViewById(R.id.lbl_action_contact);
         btnEdit = findViewById(R.id.btn_details_edit);
+        viewCallerSegPill = findViewById(R.id.view_caller_seg_pill);
         segDetails = findViewById(R.id.seg_caller_details);
         segRecordings = findViewById(R.id.seg_caller_recordings);
         segVoicemails = findViewById(R.id.seg_caller_voicemails);
@@ -221,7 +237,14 @@ public class CallerDetailsActivity extends Activity {
         layoutHistoryRows = findViewById(R.id.layout_call_history_rows);
         btnHistoryShowAll = findViewById(R.id.btn_history_show_all);
         tvHistoryEmpty = findViewById(R.id.tv_history_empty);
+        btnRowFavorite = findViewById(R.id.btn_row_favorite);
+        divRowFavorite = findViewById(R.id.div_row_favorite);
+        btnRowGreeting = findViewById(R.id.btn_row_greeting);
         btnRowContactAction = findViewById(R.id.btn_row_contact_action);
+        divRowBlock = findViewById(R.id.div_row_block);
+        btnRowBlock = findViewById(R.id.btn_row_block);
+        divRowDeleteContact = findViewById(R.id.div_row_delete_contact);
+        btnRowDeleteContact = findViewById(R.id.btn_row_delete_contact);
         btnRowDeleteAll = findViewById(R.id.btn_row_delete_all);
         layoutRecRows = findViewById(R.id.layout_caller_rec_rows);
         tvRecEmpty = findViewById(R.id.tv_caller_rec_empty);
@@ -237,7 +260,12 @@ public class CallerDetailsActivity extends Activity {
         View btnContact = findViewById(R.id.btn_action_contact);
         View btnShare = findViewById(R.id.btn_row_share);
 
-        View[] bounce = {btnBack, btnEdit, btnMsg, btnCall, btnCopy, btnContact};
+        View[] bounce = {
+                btnBack, btnEdit, btnMsg, btnCall, btnCopy, btnContact,
+                btnRowFavorite, btnRowGreeting, btnRowContactAction, btnRowBlock,
+                btnRowDeleteContact, btnShare, btnRowDeleteAll,
+                segDetails, segRecordings, segVoicemails, btnHistoryShowAll
+        };
         for (View v : bounce) {
             UiMotion.attachIosPressSpring(v);
         }
@@ -254,7 +282,19 @@ public class CallerDetailsActivity extends Activity {
         btnCall.setOnClickListener(v -> placeCall(phoneNumber));
         btnCopy.setOnClickListener(v -> copyNumber(phoneNumber));
         btnContact.setOnClickListener(v -> openOrAddContact());
+        if (btnRowFavorite != null) {
+            btnRowFavorite.setOnClickListener(v -> triggerToggleFavorite());
+        }
+        if (btnRowGreeting != null) {
+            btnRowGreeting.setOnClickListener(v -> showCallerGreetingPicker());
+        }
         btnRowContactAction.setOnClickListener(v -> openOrAddContact());
+        if (btnRowBlock != null) {
+            btnRowBlock.setOnClickListener(v -> triggerToggleBlock());
+        }
+        if (btnRowDeleteContact != null) {
+            btnRowDeleteContact.setOnClickListener(v -> triggerDeleteContact());
+        }
         btnShare.setOnClickListener(v -> shareCaller());
         btnRowDeleteAll.setOnClickListener(v -> confirmDeleteAllHistory());
         btnHistoryShowAll.setOnClickListener(v -> {
@@ -277,15 +317,26 @@ public class CallerDetailsActivity extends Activity {
     }
 
     private void updateSegmentUi() {
-        segDetails.setBackgroundResource(activeDetailsTab == 0 ? R.drawable.bg_ios_segmented_active : 0);
-        segRecordings.setBackgroundResource(activeDetailsTab == 1 ? R.drawable.bg_ios_segmented_active : 0);
-        segVoicemails.setBackgroundResource(activeDetailsTab == 2 ? R.drawable.bg_ios_segmented_active : 0);
+        TextView activeSeg = activeDetailsTab == 0 ? segDetails
+                : (activeDetailsTab == 1 ? segRecordings : segVoicemails);
+        UiMotion.animateDockPillToTab(viewCallerSegPill, activeSeg, previousDetailsTab >= 0);
         View target = activeDetailsTab == 0 ? panelDetails
                 : (activeDetailsTab == 1 ? panelRecordings : panelVoicemails);
-        panelDetails.setVisibility(activeDetailsTab == 0 ? View.VISIBLE : View.GONE);
-        panelRecordings.setVisibility(activeDetailsTab == 1 ? View.VISIBLE : View.GONE);
-        panelVoicemails.setVisibility(activeDetailsTab == 2 ? View.VISIBLE : View.GONE);
-        UiMotion.animateTabEnter(target);
+        View prevPanel = previousDetailsTab == 0 ? panelDetails
+                : (previousDetailsTab == 1 ? panelRecordings
+                : (previousDetailsTab == 2 ? panelVoicemails : null));
+        if (previousDetailsTab < 0 || previousDetailsTab == activeDetailsTab || prevPanel == null) {
+            panelDetails.setVisibility(activeDetailsTab == 0 ? View.VISIBLE : View.GONE);
+            panelRecordings.setVisibility(activeDetailsTab == 1 ? View.VISIBLE : View.GONE);
+            panelVoicemails.setVisibility(activeDetailsTab == 2 ? View.VISIBLE : View.GONE);
+            if (previousDetailsTab < 0) {
+                UiMotion.animateTabEnter(target);
+            }
+        } else {
+            int dir = activeDetailsTab > previousDetailsTab ? 1 : -1;
+            UiMotion.animateTabSwitch(prevPanel, target, dir);
+        }
+        previousDetailsTab = activeDetailsTab;
     }
 
     private void loadCallerDataAsync() {
@@ -298,6 +349,7 @@ public class CallerDetailsActivity extends Activity {
             long resolvedContactId = -1L;
             String resolvedLookup = "";
             String resolvedPhoto = "";
+            boolean resolvedStarred = false;
 
             if (!phoneNumber.isEmpty() && appCtx.checkSelfPermission(Manifest.permission.READ_CONTACTS)
                     == PackageManager.PERMISSION_GRANTED) {
@@ -309,7 +361,8 @@ public class CallerDetailsActivity extends Activity {
                         ContactsContract.PhoneLookup.DISPLAY_NAME,
                         ContactsContract.PhoneLookup.TYPE,
                         ContactsContract.PhoneLookup.LABEL,
-                        ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI
+                        ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI,
+                        ContactsContract.PhoneLookup.STARRED
                 };
                 try (Cursor c = appCtx.getContentResolver().query(lookupUri, cols, null, null, null)) {
                     if (c != null && c.moveToFirst()) {
@@ -322,6 +375,7 @@ public class CallerDetailsActivity extends Activity {
                             resolvedType = tl.toString();
                         }
                         resolvedPhoto = nonNullTrim(c.getString(5));
+                        resolvedStarred = c.getInt(6) == 1;
                     }
                 } catch (Exception ignored) {
                 }
@@ -378,6 +432,9 @@ public class CallerDetailsActivity extends Activity {
             }
 
             DialerFormatters.warmSimCache(appCtx);
+            List<VoicemailStore.VoicemailEntry> allVms = VoicemailStore.listAll(appCtx);
+            LiveVoicemailApp.VmCallMatcher vmMatcher =
+                    LiveVoicemailApp.createVmCallMatcher(appCtx, allVms);
             List<LogItem> matchedLogs = new ArrayList<>();
             String geoFound = "";
             if (appCtx.checkSelfPermission(Manifest.permission.READ_CALL_LOG)
@@ -407,7 +464,8 @@ public class CallerDetailsActivity extends Activity {
                             }
                         }
                         String simLabel = DialerFormatters.resolveSimLabel(appCtx, accId);
-                        matchedLogs.add(new LogItem(id, type, date, dur, geo, simLabel));
+                        boolean isVmCall = vmMatcher.isVoicemailCall(rowNum, type, date, dur);
+                        matchedLogs.add(new LogItem(id, type, date, dur, geo, simLabel, isVmCall));
                     }
                 } catch (Exception ignored) {
                 }
@@ -421,7 +479,6 @@ public class CallerDetailsActivity extends Activity {
                 }
             }
 
-            List<VoicemailStore.VoicemailEntry> allVms = VoicemailStore.listAll(appCtx);
             List<VoicemailStore.VoicemailEntry> matchedVms = new ArrayList<>();
             for (VoicemailStore.VoicemailEntry vm : allVms) {
                 if (matchesNumber(targetKey, phoneNumber, vm.number)) {
@@ -436,6 +493,7 @@ public class CallerDetailsActivity extends Activity {
             final String fLookup = resolvedLookup;
             final String fPhoto = resolvedPhoto;
             final String fGeo = geoFound;
+            final boolean fStarred = resolvedStarred;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) {
                     return;
@@ -447,6 +505,7 @@ public class CallerDetailsActivity extends Activity {
                 lookupKey = fLookup;
                 photoUri = fPhoto;
                 firstGeo = fGeo;
+                contactStarred = fStarred;
 
                 phoneItems.clear();
                 phoneItems.addAll(loadedPhones);
@@ -551,6 +610,30 @@ public class CallerDetailsActivity extends Activity {
         ivActionContact.setImageResource(hasContactRecord ? R.drawable.ic_edit : R.drawable.ic_person_add);
         lblActionContact.setText(hasContactRecord ? "Edit" : "Save");
         btnRowContactAction.setText(hasContactRecord ? "Edit Contact" : "Add to Contacts");
+        if (btnRowFavorite != null && divRowFavorite != null) {
+            btnRowFavorite.setVisibility(hasContactRecord ? View.VISIBLE : View.GONE);
+            divRowFavorite.setVisibility(hasContactRecord ? View.VISIBLE : View.GONE);
+            btnRowFavorite.setText(contactStarred ? "★ Remove from Favorites" : "Add to Favorites");
+            btnRowFavorite.setTextColor(contactStarred ? Color.parseColor("#FFD60A") : getColor(R.color.ios_blue));
+        }
+        if (btnRowGreeting != null) {
+            boolean hasNum = !phoneNumber.isEmpty();
+            btnRowGreeting.setVisibility(hasNum ? View.VISIBLE : View.GONE);
+            btnRowGreeting.setText("Voicemail Greeting · "
+                    + GreetingManager.getCallerGreetingLabel(this, phoneNumber) + " ›");
+        }
+        if (btnRowBlock != null && divRowBlock != null) {
+            boolean hasNum = !phoneNumber.isEmpty();
+            btnRowBlock.setVisibility(hasNum ? View.VISIBLE : View.GONE);
+            divRowBlock.setVisibility(hasNum ? View.VISIBLE : View.GONE);
+            boolean blocked = hasNum && BlockedCallHelper.isBlocked(this, phoneNumber);
+            btnRowBlock.setText(blocked ? "Unblock Caller" : "Block Caller");
+            btnRowBlock.setTextColor(getColor(blocked ? R.color.ios_green : R.color.ios_red));
+        }
+        if (divRowDeleteContact != null && btnRowDeleteContact != null) {
+            divRowDeleteContact.setVisibility(hasContactRecord ? View.VISIBLE : View.GONE);
+            btnRowDeleteContact.setVisibility(hasContactRecord ? View.VISIBLE : View.GONE);
+        }
         btnRowDeleteAll.setVisibility(logs.isEmpty() ? View.GONE : View.VISIBLE);
         segRecordings.setText(recordings.isEmpty() ? "Recordings" : "Recordings (" + recordings.size() + ")");
         segVoicemails.setText(voicemails.isEmpty() ? "Voicemails" : "Voicemails (" + voicemails.size() + ")");
@@ -660,12 +743,25 @@ public class CallerDetailsActivity extends Activity {
             boolean out = item.type == CallLog.Calls.OUTGOING_TYPE;
             boolean rej = item.type == CallLog.Calls.REJECTED_TYPE;
 
-            ivDir.setImageResource(missed ? R.drawable.ic_arrow_missed
-                    : (out ? R.drawable.ic_arrow_out : R.drawable.ic_arrow_in));
-            tvType.setText(missed ? "Missed Call"
-                    : out ? "Outgoing Call"
-                    : rej ? "Declined Call" : "Incoming Call");
-            tvType.setTextColor(getColor(missed ? R.color.ios_red : R.color.text_primary));
+            if (item.isVoicemail) {
+                ivDir.setImageResource(R.drawable.ic_tab_voicemail);
+                ivDir.setColorFilter(getColor(R.color.ios_purple));
+                tvType.setText("Voicemail");
+                tvType.setTextColor(getColor(R.color.ios_purple));
+                row.setOnClickListener(v -> {
+                    activeDetailsTab = 2;
+                    updateSegmentUi();
+                });
+            } else {
+                ivDir.clearColorFilter();
+                ivDir.setImageResource(missed ? R.drawable.ic_arrow_missed
+                        : (out ? R.drawable.ic_arrow_out : R.drawable.ic_arrow_in));
+                tvType.setText(missed ? "Missed Call"
+                        : out ? "Outgoing Call"
+                        : rej ? "Declined Call" : "Incoming Call");
+                tvType.setTextColor(getColor(missed ? R.color.ios_red : R.color.text_primary));
+                row.setOnClickListener(null);
+            }
 
             StringBuilder sub = new StringBuilder();
             if (item.durationSec > 0 && !missed) {
@@ -737,6 +833,7 @@ public class CallerDetailsActivity extends Activity {
         View btnSpeaker = card.findViewById(R.id.btn_vm_speaker);
         ImageView icSpeaker = card.findViewById(R.id.ic_vm_speaker);
         TextView transcript = card.findViewById(R.id.tv_vm_transcript);
+        View btnShare = card.findViewById(R.id.btn_vm_share);
         View btnCallBack = card.findViewById(R.id.btn_vm_call_back);
         View btnDelete = card.findViewById(R.id.btn_vm_delete);
 
@@ -813,6 +910,10 @@ public class CallerDetailsActivity extends Activity {
                     Toast.makeText(this, nowSpk ? "Speaker audio" : "Earpiece audio", Toast.LENGTH_SHORT).show();
                 }
             });
+            if (btnShare != null) {
+                UiMotion.attachIosPressSpring(btnShare, 0.94f, true);
+                btnShare.setOnClickListener(v -> DialerFormatters.shareAudioEntry(this, entry));
+            }
             btnCallBack.setOnClickListener(v -> placeCall(phoneNumber));
             btnDelete.setOnClickListener(delAction);
         }
@@ -924,7 +1025,8 @@ public class CallerDetailsActivity extends Activity {
     }
 
     private void showLogLongPressMenu(LogItem item) {
-        String typeLabel = item.type == CallLog.Calls.MISSED_TYPE ? "Missed Call"
+        String typeLabel = item.isVoicemail ? "Voicemail"
+                : item.type == CallLog.Calls.MISSED_TYPE ? "Missed Call"
                 : item.type == CallLog.Calls.OUTGOING_TYPE ? "Outgoing Call"
                 : item.type == CallLog.Calls.REJECTED_TYPE ? "Declined Call" : "Incoming Call";
         String title = !contactName.isEmpty() ? contactName : DialerFormatters.formatPhoneDisplay(phoneNumber);
@@ -960,6 +1062,135 @@ public class CallerDetailsActivity extends Activity {
         });
     }
 
+    private void triggerDeleteContact() {
+        String label = !contactName.isEmpty() ? contactName
+                : DialerFormatters.formatPhoneDisplay(phoneNumber);
+        DialerFormatters.confirmAndDeleteContact(
+                this,
+                contactId,
+                lookupKey,
+                label,
+                phoneNumber,
+                () -> {
+                    pendingDeleteAfterPerm = true;
+                    requestPermissions(new String[]{Manifest.permission.WRITE_CONTACTS}, REQ_WRITE_CONTACTS);
+                },
+                () -> {
+                    contactId = -1L;
+                    lookupKey = "";
+                    contactName = "";
+                    photoUri = "";
+                    contactStarred = false;
+                    loadCallerDataAsync();
+                });
+    }
+
+    private void triggerToggleFavorite() {
+        final boolean targetStar = !contactStarred;
+        String label = !contactName.isEmpty() ? contactName
+                : DialerFormatters.formatPhoneDisplay(phoneNumber);
+        DialerFormatters.setContactStarred(
+                this,
+                contactId,
+                lookupKey,
+                label,
+                targetStar,
+                () -> {
+                    pendingFavoriteAfterPerm = true;
+                    requestPermissions(new String[]{Manifest.permission.WRITE_CONTACTS}, REQ_WRITE_CONTACTS);
+                },
+                () -> {
+                    contactStarred = targetStar;
+                    renderHeader();
+                });
+    }
+
+    private void showCallerGreetingPicker() {
+        if (phoneNumber.isEmpty()) {
+            return;
+        }
+        String currentId = GreetingManager.getCallerGreetingId(this, phoneNumber);
+        GreetingManager.Preset[] presets = GreetingManager.PRESETS;
+        String[] labels = new String[presets.length + 1];
+        labels[0] = (currentId.isEmpty() ? "✓ " : "") + "Global Default (" + LiveVoicemailApp.getGreetingLabel(this) + ")";
+        for (int i = 0; i < presets.length; i++) {
+            boolean cur = presets[i].id.equals(currentId);
+            labels[i + 1] = (cur ? "✓ " : "") + presets[i].title;
+        }
+        String callerTitle = !contactName.isEmpty() ? contactName : DialerFormatters.formatPhoneDisplay(phoneNumber);
+        LiquidGlassDialog.showChoices(
+                this,
+                "Caller Greeting Rule",
+                "Spoken greeting when " + callerTitle + " hits Live Voicemail",
+                labels,
+                idx -> {
+                    String chosenId = idx == 0 ? GreetingManager.PROFILE_DEFAULT : presets[idx - 1].id;
+                    GreetingManager.setCallerGreetingId(this, phoneNumber, chosenId);
+                    renderHeader();
+                    if (idx > 0) {
+                        final Context appCtx = getApplicationContext();
+                        final String pNum = phoneNumber;
+                        LiveVoicemailApp.ioExecutor().execute(() ->
+                                GreetingManager.getGreetingPcmPathForCaller(appCtx, pNum));
+                    }
+                    Toast.makeText(this,
+                            idx == 0 ? "Using Global Default greeting"
+                                    : ("Set greeting: " + presets[idx - 1].title),
+                            Toast.LENGTH_SHORT).show();
+                },
+                "Cancel");
+    }
+
+    private void triggerToggleBlock() {
+        if (phoneNumber.isEmpty()) {
+            return;
+        }
+        final String display = !contactName.isEmpty()
+                ? (contactName + " (" + DialerFormatters.formatPhoneDisplay(phoneNumber) + ")")
+                : DialerFormatters.formatPhoneDisplay(phoneNumber);
+        if (BlockedCallHelper.isBlocked(this, phoneNumber)) {
+            BlockedCallHelper.unblockNumber(this, phoneNumber);
+            renderHeader();
+            Toast.makeText(this, "Unblocked " + DialerFormatters.formatPhoneDisplay(phoneNumber), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LiquidGlassDialog.showConfirm(
+                this,
+                "Block Caller",
+                "Block calls from " + display + "? Incoming calls from this number will be automatically rejected.",
+                "Block",
+                true,
+                () -> {
+                    BlockedCallHelper.blockNumber(this, phoneNumber);
+                    renderHeader();
+                    Toast.makeText(this, "Blocked " + DialerFormatters.formatPhoneDisplay(phoneNumber), Toast.LENGTH_SHORT).show();
+                },
+                "Cancel");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_WRITE_CONTACTS) {
+            if (pendingDeleteAfterPerm) {
+                pendingDeleteAfterPerm = false;
+                if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                    triggerDeleteContact();
+                } else {
+                    Toast.makeText(this, "Grant Contacts permission to delete contacts", Toast.LENGTH_SHORT).show();
+                }
+            }
+            if (pendingFavoriteAfterPerm) {
+                pendingFavoriteAfterPerm = false;
+                if (checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                    triggerToggleFavorite();
+                } else {
+                    Toast.makeText(this, "Grant Contacts permission to update Favorites", Toast.LENGTH_SHORT).show();
+                }
+            }
+        }
+    }
+
     private void confirmDeleteAllHistory() {
         if (logs.isEmpty()) {
             return;
@@ -968,10 +1199,13 @@ public class CallerDetailsActivity extends Activity {
             Toast.makeText(this, "Grant Call Log permission in Settings", Toast.LENGTH_SHORT).show();
             return;
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Delete Call History")
-                .setMessage("Delete all " + logs.size() + " call log entries for this caller?")
-                .setPositiveButton("Delete All", (d, w) -> {
+        LiquidGlassDialog.showConfirm(
+                this,
+                "Delete Call History",
+                "Delete all " + logs.size() + " call log entries for this caller?",
+                "Delete All",
+                true,
+                () -> {
                     final List<Long> ids = new ArrayList<>();
                     for (LogItem item : logs) {
                         ids.add(item.id);
@@ -989,9 +1223,8 @@ public class CallerDetailsActivity extends Activity {
                         }
                         runOnUiThread(this::loadCallerDataAsync);
                     });
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+                },
+                "Cancel");
     }
 
     private static String nonNullTrim(String s) {
