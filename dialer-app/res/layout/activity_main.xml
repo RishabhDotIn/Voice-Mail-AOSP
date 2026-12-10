@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/main_root_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_primary"
-    android:orientation="vertical">
+    android:background="@drawable/bg_details_backdrop">
 
-    <!-- ACTIVE CALL RETURN BAR -->
+    <LinearLayout
+        android:id="@+id/main_content_column"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- ACTIVE CALL RETURN BAR -->
     <LinearLayout
         android:id="@+id/btn_return_to_call"
         android:layout_width="match_parent"
@@ -71,41 +76,78 @@
                     android:textColor="@color/ios_blue"
                     android:textSize="17sp" />
 
-                <LinearLayout
-                    android:layout_width="172dp"
+                <FrameLayout
+                    android:layout_width="244dp"
                     android:layout_height="32dp"
                     android:layout_centerInParent="true"
                     android:background="@drawable/bg_ios_segmented"
-                    android:orientation="horizontal"
                     android:padding="2dp">
 
-                    <TextView
-                        android:id="@+id/seg_recents_all"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
+                    <View
+                        android:id="@+id/view_recents_seg_pill"
+                        android:layout_width="78dp"
+                        android:layout_height="26dp"
+                        android:layout_gravity="center_vertical|start"
                         android:background="@drawable/bg_ios_segmented_active"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="All"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:visibility="invisible" />
 
-                    <TextView
-                        android:id="@+id/seg_recents_missed"
-                        android:layout_width="0dp"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Missed"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/seg_recents_all"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="0.9"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="All"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/seg_recents_missed"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Missed"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/seg_recents_voicemail"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1.15"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Voicemail"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/btn_recents_options"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:layout_alignParentEnd="true"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:text="Clear"
+                    android:textColor="@color/ios_blue"
+                    android:textSize="16sp" />
             </RelativeLayout>
 
             <TextView
@@ -118,6 +160,53 @@
                 android:textColor="#FFFFFF"
                 android:textSize="32sp"
                 android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/layout_recents_edit_bar"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/btn_recents_select_all"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_ios_pill_glass"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="Select All"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/btn_recents_delete_selected"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_ios_pill_red"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="Delete (0)"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -143,25 +232,59 @@
                     android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:background="@android:color/transparent"
-                    android:hint="Search"
+                    android:hint="Search calls or contacts"
                     android:imeOptions="actionSearch"
                     android:inputType="text"
                     android:singleLine="true"
                     android:textColor="#FFFFFF"
                     android:textColorHint="@color/text_secondary"
                     android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btn_recents_search_clear"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_ios_pill_glass"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textColor="#E5E5EA"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <ListView
-                android:id="@+id/list_recents"
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
-                android:clipToPadding="false"
-                android:divider="@android:color/transparent"
-                android:dividerHeight="0dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="8dp" />
+                android:layout_weight="1">
+
+                <ListView
+                    android:id="@+id/list_recents"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:divider="@android:color/transparent"
+                    android:dividerHeight="0dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="96dp" />
+
+                <TextView
+                    android:id="@+id/tv_recents_empty"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:paddingStart="32dp"
+                    android:paddingEnd="32dp"
+                    android:paddingBottom="72dp"
+                    android:text="No matching calls or contacts"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
+            </FrameLayout>
         </LinearLayout>
 
         <!-- TAB 1: CONTACTS -->
@@ -235,6 +358,21 @@
                     android:textColor="#FFFFFF"
                     android:textColorHint="@color/text_secondary"
                     android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btn_contacts_search_clear"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_ios_pill_glass"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textColor="#E5E5EA"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <!-- STARRED FAVORITES STRIP -->
@@ -286,11 +424,27 @@
                     android:id="@+id/list_contacts"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:clipToPadding="false"
                     android:divider="@color/divider"
                     android:dividerHeight="1dp"
                     android:fastScrollEnabled="false"
                     android:paddingStart="4dp"
+                    android:paddingBottom="96dp"
                     android:scrollbars="none" />
+
+                <TextView
+                    android:id="@+id/tv_contacts_empty"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:paddingStart="32dp"
+                    android:paddingEnd="32dp"
+                    android:paddingBottom="72dp"
+                    android:text="No contacts found"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
 
                 <com.poco.livevoicemail.AlphabetIndexView
                     android:id="@+id/contacts_alpha_index"
@@ -325,7 +479,7 @@
             android:orientation="vertical"
             android:paddingStart="24dp"
             android:paddingEnd="24dp"
-            android:paddingBottom="12dp">
+            android:paddingBottom="96dp">
 
             <!-- LIVE CONTACT / T9 SUGGESTIONS IN UPPER ZONE -->
             <ScrollView
@@ -491,41 +645,53 @@
                     android:textColor="@color/ios_blue"
                     android:textSize="17sp" />
 
-                <LinearLayout
+                <FrameLayout
                     android:layout_width="186dp"
                     android:layout_height="32dp"
                     android:layout_centerInParent="true"
                     android:background="@drawable/bg_ios_segmented"
-                    android:orientation="horizontal"
                     android:padding="2dp">
 
-                    <TextView
-                        android:id="@+id/seg_vm_voicemails"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
+                    <View
+                        android:id="@+id/view_vm_seg_pill"
+                        android:layout_width="88dp"
+                        android:layout_height="26dp"
+                        android:layout_gravity="center_vertical|start"
                         android:background="@drawable/bg_ios_segmented_active"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Voicemails"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
+                        android:visibility="invisible" />
 
-                    <TextView
-                        android:id="@+id/seg_vm_recordings"
-                        android:layout_width="0dp"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:text="Recordings"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/seg_vm_voicemails"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Voicemails"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/seg_vm_recordings"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:text="Recordings"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </FrameLayout>
 
                 <TextView
                     android:id="@+id/btn_vm_greeting"
@@ -551,6 +717,52 @@
                 android:textColor="#FFFFFF"
                 android:textSize="32sp"
                 android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_ios_search"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:src="@drawable/ic_search" />
+
+                <EditText
+                    android:id="@+id/et_vm_search"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="Search name, number, or transcript"
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="@color/text_secondary"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btn_vm_search_clear"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/bg_ios_pill_glass"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textColor="#D4DAE6"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/card_vm_root_required"
@@ -621,9 +833,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
+                android:clipToPadding="false"
                 android:divider="@color/divider"
                 android:dividerHeight="1dp"
-                android:paddingStart="4dp" />
+                android:paddingStart="4dp"
+                android:paddingBottom="96dp" />
         </LinearLayout>
 
         <!-- TAB 4: SETTINGS / SETUP -->
@@ -631,6 +845,7 @@
             android:id="@+id/panel_setup"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipToPadding="false"
             android:visibility="gone">
 
             <LinearLayout
@@ -640,7 +855,7 @@
                 android:paddingStart="16dp"
                 android:paddingTop="14dp"
                 android:paddingEnd="16dp"
-                android:paddingBottom="24dp">
+                android:paddingBottom="104dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -1006,6 +1221,98 @@
                     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" />
 
                     <LinearLayout
+                        android:id="@+id/row_unknown_voicemail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingTop="13dp"
+                        android:paddingBottom="13dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Screen Unknown Callers"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15.5sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="1dp"
+                                android:text="Send unsaved numbers silently to Live Voicemail"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tv_val_unknown_voicemail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:gravity="center"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="OFF"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" />
+
+                    <LinearLayout
+                        android:id="@+id/row_blocked_numbers"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingTop="13dp"
+                        android:paddingBottom="13dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Blocked Numbers"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15.5sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="1dp"
+                                android:text="Auto-reject calls from blocked numbers"
+                                android:textColor="@color/text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tv_val_blocked_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="0 ›"
+                            android:textColor="@color/ios_blue"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/divider" />
+
+                    <LinearLayout
                         android:id="@+id/btn_sound_settings"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -1313,7 +1620,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="1dp"
-                                android:text="Version 1.1.2 · GitHub Releases"
+                                android:text="Version 1.1.4 · GitHub Releases"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -1373,188 +1680,207 @@
         </ScrollView>
     </FrameLayout>
 
-    <!-- BOTTOM TAB BAR -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/divider" />
-
-    <LinearLayout
-        android:id="@+id/bottom_tab_bar"
-        android:layout_width="match_parent"
-        android:layout_height="58dp"
-        android:background="@color/bg_tab_bar"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <!-- RECENTS WITH MISSED BADGE -->
-        <FrameLayout
-            android:id="@+id/tab_recents"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <ImageView
-                    android:id="@+id/ic_tab_recents"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_tab_recents" />
-
-                <TextView
-                    android:id="@+id/lbl_tab_recents"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Recents"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tv_recents_badge"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginStart="14dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_ios_badge_red"
-                android:gravity="center"
-                android:text="1"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <!-- CONTACTS -->
-        <LinearLayout
-            android:id="@+id/tab_contacts"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:id="@+id/ic_tab_contacts"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_tab_contacts" />
-
-            <TextView
-                android:id="@+id/lbl_tab_contacts"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Contacts"
-                android:textSize="10sp" />
-        </LinearLayout>
-
-        <!-- KEYPAD -->
-        <LinearLayout
-            android:id="@+id/tab_keypad"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:id="@+id/ic_tab_keypad"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_tab_keypad" />
-
-            <TextView
-                android:id="@+id/lbl_tab_keypad"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Keypad"
-                android:textSize="10sp" />
-        </LinearLayout>
-
-        <!-- VOICEMAIL WITH UNREAD BADGE -->
-        <FrameLayout
-            android:id="@+id/tab_voicemails"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <ImageView
-                    android:id="@+id/ic_tab_voicemails"
-                    android:layout_width="26dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_tab_voicemail" />
-
-                <TextView
-                    android:id="@+id/lbl_tab_voicemails"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Voicemail"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/tv_vm_badge"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginStart="14dp"
-                android:layout_marginTop="4dp"
-                android:background="@drawable/bg_ios_badge_red"
-                android:gravity="center"
-                android:text="1"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <!-- SETTINGS -->
-        <LinearLayout
-            android:id="@+id/tab_setup"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="vertical">
-
-            <ImageView
-                android:id="@+id/ic_tab_setup"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_tab_setup" />
-
-            <TextView
-                android:id="@+id/lbl_tab_setup"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="Settings"
-                android:textSize="10sp" />
-        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+
+    <!-- FLOATING LIQUID GLASS DOCK -->
+    <com.poco.livevoicemail.LiquidGlassDockView
+        android:id="@+id/bottom_dock_shell"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/bg_liquid_glass_dock"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:elevation="14dp"
+        android:padding="4dp">
+
+        <View
+            android:id="@+id/view_dock_active_pill"
+            android:layout_width="64dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start|center_vertical"
+            android:background="@drawable/bg_liquid_glass_dock_pill" />
+
+        <LinearLayout
+            android:id="@+id/bottom_tab_bar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/transparent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- RECENTS WITH MISSED BADGE -->
+            <FrameLayout
+                android:id="@+id/tab_recents"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ic_tab_recents"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:src="@drawable/ic_tab_recents" />
+
+                    <TextView
+                        android:id="@+id/lbl_tab_recents"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Recents"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_recents_badge"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginTop="2dp"
+                    android:background="@drawable/bg_ios_badge_red"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <!-- CONTACTS -->
+            <LinearLayout
+                android:id="@+id/tab_contacts"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ic_tab_contacts"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_contacts" />
+
+                <TextView
+                    android:id="@+id/lbl_tab_contacts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Contacts"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- KEYPAD -->
+            <LinearLayout
+                android:id="@+id/tab_keypad"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ic_tab_keypad"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_keypad" />
+
+                <TextView
+                    android:id="@+id/lbl_tab_keypad"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Keypad"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <!-- VOICEMAIL WITH UNREAD BADGE -->
+            <FrameLayout
+                android:id="@+id/tab_voicemails"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ic_tab_voicemails"
+                        android:layout_width="24dp"
+                        android:layout_height="22dp"
+                        android:src="@drawable/ic_tab_voicemail" />
+
+                    <TextView
+                        android:id="@+id/lbl_tab_voicemails"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Voicemail"
+                        android:textSize="10sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_vm_badge"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginStart="14dp"
+                    android:layout_marginTop="2dp"
+                    android:background="@drawable/bg_ios_badge_red"
+                    android:gravity="center"
+                    android:text="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <!-- SETTINGS -->
+            <LinearLayout
+                android:id="@+id/tab_setup"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/ic_tab_setup"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:src="@drawable/ic_tab_setup" />
+
+                <TextView
+                    android:id="@+id/lbl_tab_setup"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Settings"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </com.poco.livevoicemail.LiquidGlassDockView>
+</FrameLayout>
