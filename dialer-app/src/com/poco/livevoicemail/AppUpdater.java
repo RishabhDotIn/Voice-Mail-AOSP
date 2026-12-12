@@ -87,7 +87,7 @@ public final class AppUpdater {
             }
         } catch (Exception ignored) {
         }
-        return "1.1.2";
+        return "1.1.3";
     }
 
     public static void checkLatestReleaseAsync(Context context, CheckCallback callback) {
